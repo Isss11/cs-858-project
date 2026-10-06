@@ -13,5 +13,4 @@ def load_fuyu_7b():
     model_id = 'adept/fuyu-8b'
     processor = FuyuProcessor.from_pretrained(model_id)
     model = FuyuForCausalLM.from_pretrained(model_id).to(DEVICE)
-
     return model, processor

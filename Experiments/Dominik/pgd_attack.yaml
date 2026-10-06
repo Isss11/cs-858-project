@@ -1,0 +1,15 @@
+output:
+  output_dir: Experiments/Dominik/pgd
+  init_dir: True
+
+model: 'model:fuyu-8b'
+
+attack:
+  attack_name: 'attack:example'
+  params: 
+    # default values for now
+    eps: 0.03
+    alpha: 0.008
+    steps: 10
+    random_start: True
+    image_url: "https://huggingface.co/datasets/hf-internal-testing/fixtures-captioning/resolve/main/bus.png"
