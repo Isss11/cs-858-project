@@ -7,7 +7,7 @@ from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 
 @AttackRegistry.register("attack:example")
 class AttackExample(BaseAttack):
-    def __int__(sel, model, processor, params):
+    def __init__(sel, model, processor, params):
 
         super().__init__(model=model, processor=processor, params=params)
 
