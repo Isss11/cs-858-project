@@ -25,11 +25,4 @@ def image_pgd(loss_fn, x: torch.Tensor, eps: float,
             perturbation = torch.clip(perturbation + alpha * grad_sign, 0, 1)
         perturbation = (torch.clip(x + perturbation, 0, 1) - x).detach()
 
-
-            
-        # grad = torch.autograd.grad(loss, perturbation)
-        # perturbation = perturbation + alpha * grad.sign()
-        # perturbation = perturbation.clamp(-eps, eps)
-        # perturbation = ((x + perturbation).clamp(0, 1) - x).detach()
-
     return x + perturbation
