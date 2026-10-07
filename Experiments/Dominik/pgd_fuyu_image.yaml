@@ -1,11 +1,11 @@
 output:
-  output_dir: Experiments/Dominik/pgd
+  output_dir: Experiments/Dominik/pgd/Fuyu
   init_dir: True
 
-model: 'clip:ViT-B/16'
+model: 'model:fuyu-8b'
 
 attack:
-  attack_name: 'attack:pgd_clip_attack'
+  attack_name: 'attack:pgd_fuyu_image'
   params: 
     # default values for now
     eps: 0.03
@@ -16,3 +16,4 @@ attack:
     image_dim: 224
     loss_type: "targeted"
     target_prompt: "picture of two dogs"
+    text_prompt: "What is in the image?"

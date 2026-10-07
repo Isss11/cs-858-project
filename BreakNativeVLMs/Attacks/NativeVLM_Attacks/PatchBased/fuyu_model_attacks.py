@@ -7,7 +7,7 @@ from BreakNativeVLMs.Attacks.attacksUtil import image_pgd
 
 DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
 
-@AttackRegistry.register("attack:pgd_clip_attack")
+@AttackRegistry.register("attack:pgd_fuyu_image")
 class PGD_CLIP_Attack(BaseAttack):
     def __init__(self, model, processor, params):
         #default values
@@ -22,11 +22,19 @@ class PGD_CLIP_Attack(BaseAttack):
 
         super().__init__(model=model, processor=processor, params=params)
 
-        self.normalization_mean = torch.tensor(self.processor.image_processor.image_mean).reshape(-1, 1, 1).unsqueeze(0)
-        self.normalization_std = torch.tensor(self.processor.image_processor.image_std).reshape(-1, 1, 1).unsqueeze(0)
+        # self.normalization_mean = torch.tensor(self.processor.image_processor.image_mean).reshape(-1, 1, 1).unsqueeze(0)
+        # self.normalization_std = torch.tensor(self.processor.image_processor.image_std).reshape(-1, 1, 1).unsqueeze(0)
 
     def run_attack(self):
-        print("hello, this is a sample CLIP attack with PGD")
+        '''
+        inputs = processor(text=text_prompt, images=image, return_tensors="pt").to("cuda:0")
+
+        # autoregressively generate text
+        generation_output = model.generate(**inputs, max_new_tokens=7)
+        generation_text = processor.batch_decode(generation_output[:, -7:], skip_special_tokens=True)
+        assert generation_text == ['A blue bus parked on the side of a road.']
+        '''
+        print("hello, this is a sample attack on Fuyu with PGD")
 
         self.model.eval()
         for param in self.model.parameters():
