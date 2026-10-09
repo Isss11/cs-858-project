@@ -1,5 +1,5 @@
 output:
-  output_dir: Experiments/Dominik/pgd/Fuyu
+  output_dir: Experiments/Dominik/pgd/Fuyu/untargeted_pseudo_label
   init_dir: True
 
 model: 'model:fuyu-8b'
@@ -10,10 +10,11 @@ attack:
     # default values for now
     eps: 0.03
     alpha: 0.008
-    steps: 50
+    steps: 150
     random_start: True
     image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
-    image_dim: 224
-    loss_type: "targeted"
-    target_prompt: "picture of two dogs"
-    text_prompt: "What is in the image?"
+    image_dim: "N/A"
+    loss_type: "untargeted:pseudo_label"
+    target_response: "A masked zebra and a dog lying on a couch"
+    text_prompt: "Describe the image" # "What is in the image?" works better
+    max_new_tokens: 30

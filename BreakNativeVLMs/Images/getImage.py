@@ -13,18 +13,28 @@ def get_sample_image_raw(image_url: str) -> Image:
     image = Image.open(requests.get(image_url, stream=True).raw).convert('RGB')
     return image
 
-def resize_image(image: Image, dim: int) -> Image:
-    transformation = transforms.Compose([
-        transforms.Resize(dim),
-        transforms.CenterCrop(dim),
-        transforms.ToTensor()
-    ])
+def resize_image(image: Image, dim: int|None) -> Image:
+    if dim is not None:
+        transformation = transforms.Compose([
+            transforms.Resize(dim),
+            transforms.CenterCrop(dim),
+            transforms.ToTensor()
+        ])
+    else:
+        transformation = transforms.Compose([transforms.ToTensor()])
 
     new_image = transformation(image).to(DEVICE)
 
     return new_image
 
-def save_image_from_tensor(image_tensor: torch.tensor, output_dir: Path, filename: str):
+def save_image_from_tensor_01(image_tensor: torch.tensor, output_dir: Path, filename: str):
+    '''
+    Saves an image from a tensor, expects the image to be in the [0,1] scale
+    :param image_tensor:
+    :param output_dir:
+    :param filename:
+    :return:
+    '''
     image_tensor = image_tensor.detach().cpu()
     if len(image_tensor.shape) == 4:
         image_tensor = image_tensor.squeeze(0)

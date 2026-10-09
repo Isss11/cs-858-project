@@ -45,8 +45,8 @@ class PGD_CLIP_Attack(BaseAttack):
                   steps=self.steps,
                   target=target)
 
-        im.save_image_from_tensor(x_adv, self.output_dir, "x_adv.png")
-        im.save_image_from_tensor(x_orig, self.output_dir, "x_orig.png")
+        im.save_image_from_tensor_01(x_adv, self.output_dir, "x_adv.png")
+        im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
 
         
     def get_normalized_features(self, x: torch.Tensor, is_text = False):
