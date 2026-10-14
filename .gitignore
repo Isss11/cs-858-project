@@ -1,2 +1,7 @@
 # pycache files
 *.pyc
+
+*_token.sh
+
+# PNGs (for now)
+*.png

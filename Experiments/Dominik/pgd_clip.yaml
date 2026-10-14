@@ -1,0 +1,18 @@
+output:
+  output_dir: Experiments/Dominik/pgd
+  init_dir: True
+
+model: 'clip:ViT-B/16'
+
+attack:
+  attack_name: 'attack:pgd_clip'
+  params: 
+    # default values for now
+    eps: 0.03
+    alpha: 0.008
+    steps: 50
+    random_start: True
+    image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
+    image_dim: 224
+    loss_type: "targeted"
+    target_prompt: "picture of two dogs"

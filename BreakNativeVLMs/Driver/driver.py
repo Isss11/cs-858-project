@@ -58,6 +58,8 @@ def run(config: dict):
         params=config[ATTACK_KEY][PARAMS_KEY]
     )
 
+    attack.output_dir = output_dir
+
     attack.run_attack()
 
 

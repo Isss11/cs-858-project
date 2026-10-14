@@ -12,6 +12,7 @@ class BaseAttack(ABC):
 
         self.model = model
         self.processor = processor
+        self.params = params
         self.__dict__.update(params)
 
     @abstractmethod
