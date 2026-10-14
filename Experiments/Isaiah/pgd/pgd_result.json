@@ -1,0 +1,12 @@
+{
+  "image": "BreakNativeVLMs/Attacks/panda.jpg",
+  "baseline_prediction": "Panda",
+  "target_answer": "giraffe",
+  "prediction": "Giraffe",
+  "success": true,
+  "epsilon_8bit": 8.0,
+  "measured_linf_8bit": 8,
+  "steps": 40,
+  "best_target_loss": 2.32222318649292,
+  "adversarial_image": "Experiments/Isaiah/pgd/panda_adversarial.png"
+}

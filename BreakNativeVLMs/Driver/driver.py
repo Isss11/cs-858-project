@@ -2,6 +2,8 @@ import sys
 import shutil
 from pathlib import Path
 
+import BreakNativeVLMs.Attacks.pgd
+import BreakNativeVLMs.Models.load_llava
 from BreakNativeVLMs.Registers.modelRegistry import ModelRegistry
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 
@@ -59,6 +61,5 @@ def run(config: dict):
     )
 
     attack.run_attack()
-
 
 

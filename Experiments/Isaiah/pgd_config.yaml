@@ -2,12 +2,16 @@ output:
   output_dir: Experiments/Isaiah/pgd
   init_dir: True
 
-model: 'model:fuyu-8b'
+model: 'model:llava-1.5-7b'
 
 attack:
   attack_name: 'attack:pgd'
-  params: 
-    # could have other things here if you need
-    a: 1
-    b: 4
-    c: 3
+  params:
+    image_path: BreakNativeVLMs/Attacks/panda.jpg
+    output_dir: Experiments/Isaiah/pgd
+    prompt: "Identify the animal in the image. Answer with exactly one word."
+    target_answer: giraffe
+    epsilon: 8
+    alpha: 2
+    steps: 40
+    seed: 0
