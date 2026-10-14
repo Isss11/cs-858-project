@@ -1,0 +1,13 @@
+output:
+  output_dir: Experiments/Isaiah/pgd
+  init_dir: True
+
+model: 'model:fuyu-8b'
+
+attack:
+  attack_name: 'attack:pgd'
+  params: 
+    # could have other things here if you need
+    a: 1
+    b: 4
+    c: 3

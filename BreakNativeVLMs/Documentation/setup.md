@@ -6,7 +6,15 @@ To make things easier regarding the dependencies, I set up the repo with `uv` wh
 
 ### Installing uv
 
-Look it up online (might add later)
+#### MacOS/Linux
+
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+#### Windows
+
+TODO
 
 ### Update venv
 
