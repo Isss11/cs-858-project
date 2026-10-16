@@ -1,13 +1,12 @@
 output:
-  output_dir: Experiments/Dominik/example
+  output_dir: Experiments/outputs/example
   init_dir: True
 
 model: 'model:fuyu-8b'
 
 attack:
   attack_name: 'attack:example'
-  params: 
-    # could have other things here if you need
+  params:
     a: 1
     b: 2
     c: 3
