@@ -1,0 +1,17 @@
+output:
+  output_dir: Experiments/outputs/llava_adapter_pgd/untargeted_logit_divergence
+  init_dir: True
+
+model: 'model:llava-1.5-7b-lora'
+
+attack:
+  attack_name: 'attack:pgd_llava_adapter_image'
+  params:
+    eps: 0.03
+    alpha: 0.008
+    steps: 50
+    image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
+    image_dim: null
+    loss_type: "untargeted:logit_divergence"
+    text_prompt: "Describe the image"
+    max_new_tokens: 30
