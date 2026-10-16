@@ -26,7 +26,7 @@ class PGD_CLIP_Attack(BaseAttack):
         self.normalization_std = torch.tensor(self.processor.image_processor.image_std).reshape(-1, 1, 1).unsqueeze(0)
 
     def run_attack(self):
-        print("hello, this is a sample CLIP attack with PGD")
+        print("Hello, this is a sample CLIP attack with PGD")
 
         self.model.eval()
         for param in self.model.parameters():
