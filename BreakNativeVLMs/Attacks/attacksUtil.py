@@ -16,7 +16,8 @@ def image_pgd(loss_fn, x: torch.Tensor, eps: float,
     perturbation = torch.clip(x + perturbation, 0, 1) - x
 
     # Perform the attack: iterate through the number of steps and perform the attack
-    for _ in range(steps):
+    for step in range(1, steps + 1):
+        print(f"Step {step}/{steps}")
         perturbation = perturbation.requires_grad_()
         loss_fn(x + perturbation, target, x)
         with torch.no_grad():
