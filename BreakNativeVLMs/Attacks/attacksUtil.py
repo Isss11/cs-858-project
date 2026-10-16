@@ -11,8 +11,8 @@ def image_pgd(loss_fn, x: torch.Tensor, eps: float,
     so design your functions accordingly    
     """
 
-    # Random start: enstrict pixels to [0,1]
-    perturbation = (torch.rand_like(x) * 2 - 1) * eps
+    # Random start inside the L-infinity epsilon ball, keeping pixels in [0, 1].
+    perturbation = (torch.rand_like(x) * 2 - 1) * eps # Creates pertubation values within the range [-eps, eps]
     perturbation = torch.clip(x + perturbation, 0, 1) - x
 
     # Perform the attack: iterate through the number of steps and perform the attack
@@ -22,7 +22,12 @@ def image_pgd(loss_fn, x: torch.Tensor, eps: float,
         with torch.no_grad():
             grad = perturbation.grad.data
             grad_sign = grad.sign()
-            perturbation = torch.clip(perturbation + alpha * grad_sign, 0, 1)
-        perturbation = (torch.clip(x + perturbation, 0, 1) - x).detach()
+            perturbation = perturbation + alpha * grad_sign
+
+            # Project the perturbation back into the epsilon ball, then ensure
+            # the resulting image remains in the valid pixel range [0, 1].
+            perturbation = torch.clamp(perturbation, min=-eps, max=eps)
+            perturbation = torch.clamp(x + perturbation, min=0, max=1) - x
+        perturbation = perturbation.detach()
 
     return x + perturbation
