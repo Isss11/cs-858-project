@@ -5,33 +5,36 @@ import BreakNativeVLMs.Images.getImage as im
 from BreakNativeVLMs.Attacks.baseAttack import BaseAttack
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 from BreakNativeVLMs.Attacks.attacksUtil import image_pgd
+from transformers import FuyuForCausalLM, FuyuProcessor
 
 DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
 
 @AttackRegistry.register("attack:pgd_fuyu_image")
 class PGD_CLIP_Attack(BaseAttack):
-    def __init__(self, model, processor, params):
+    def __init__(
+        self,
+        model: FuyuForCausalLM,
+        processor: FuyuProcessor,
+        params: dict[str, object],
+    ) -> None:
         #default values
-        self.eps = 0.03
-        self.alpha = 0.008
-        self.steps = 10
-        self.random_start = True
-        self.image_url = "http://images.cocodataset.org/val2017/000000039769.jpg"
-        self.image_dim = None
-        self.loss_type = "untargeted"
-        self.target_response = "A masked zebra and a dog lying on a couch"
-        self.text_prompt = "What is in the image?"
-        self.max_new_tokens = 7
+        self.eps: float = 0.03
+        self.alpha: float = 0.008
+        self.steps: int = 10
+        self.random_start: bool = True
+        self.image_url: str = "http://images.cocodataset.org/val2017/000000039769.jpg"
+        self.image_dim: int | None = None
+        self.loss_type: str = "untargeted"
+        self.target_response: str = "A masked zebra and a dog lying on a couch"
+        self.text_prompt: str = "What is in the image?"
+        self.max_new_tokens: int = 7
 
         super().__init__(model=model, processor=processor, params=params)
-
-        if self.image_dim == "N/A":
-            self.image_dim = None
 
         # self.normalization_mean = torch.tensor(self.processor.image_processor.image_mean).reshape(-1, 1, 1).unsqueeze(0)
         # self.normalization_std = torch.tensor(self.processor.image_processor.image_std).reshape(-1, 1, 1).unsqueeze(0)
 
-    def run_attack(self):
+    def run_attack(self) -> None:
         '''
         inputs = processor(text=text_prompt, images=image, return_tensors="pt").to("cuda:0")
 
@@ -50,12 +53,12 @@ class PGD_CLIP_Attack(BaseAttack):
 
         inputs = self.processor(text=self.text_prompt, images=image, return_tensors="pt").to(DEVICE)
         inputs["image_patches"] = inputs["image_patches"].to(torch.bfloat16)
-        self.saved_original_logits = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[:, -self.max_new_tokens:, :]
+        self.saved_original_logits: torch.Tensor = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[:, -self.max_new_tokens:, :]
 
         generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-        self.saved_original_tokens = generation_output[:, -self.max_new_tokens:]
+        self.saved_original_tokens: torch.Tensor = generation_output[:, -self.max_new_tokens:]
 
-        self.saved_original_input_ids = inputs["input_ids"][:, -self.max_new_tokens:]
+        self.saved_original_input_ids: torch.Tensor = inputs["input_ids"][:, -self.max_new_tokens:]
 
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
         print(f"Original Generation (straight image): {generation_text}")
@@ -82,7 +85,12 @@ class PGD_CLIP_Attack(BaseAttack):
         im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
 
 
-    def loss_functions(self, x_adv: torch.Tensor, target, x_orig: torch.Tensor|None):
+    def loss_functions(
+        self,
+        x_adv: torch.Tensor,
+        target: torch.Tensor | None,
+        x_orig: torch.Tensor | None,
+    ) -> torch.Tensor:
 
         if self.loss_type == "untargeted:logit_divergence":
             # Minimize the cosine similarity between what it should be

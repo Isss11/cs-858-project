@@ -1,13 +1,12 @@
 output:
-  output_dir: Experiments/Dominik/pgd
+  output_dir: Experiments/outputs/clip_pgd
   init_dir: True
 
 model: 'clip:ViT-B/16'
 
 attack:
   attack_name: 'attack:pgd_clip'
-  params: 
-    # default values for now
+  params:
     eps: 0.03
     alpha: 0.008
     steps: 50
