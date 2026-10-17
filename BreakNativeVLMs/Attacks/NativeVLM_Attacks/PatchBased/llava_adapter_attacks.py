@@ -27,7 +27,7 @@ class PGD_LlavaAdapter_Attack(BaseAttack):
         self.image_url: str = "http://images.cocodataset.org/val2017/000000039769.jpg"
         self.image_dim: int | None = None
         self.loss_type: str = "untargeted:logit_divergence"
-        self.text_prompt: str = "Describe the image"
+        self.text_prompt: str = "What is in this image?"
         self.max_new_tokens: int = 30
 
         super().__init__(model=model, processor=processor, params=params)

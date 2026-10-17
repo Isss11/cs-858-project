@@ -13,5 +13,5 @@ attack:
     image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
     image_dim: null
     loss_type: "untargeted:logit_divergence"
-    text_prompt: "Describe the image"
+    text_prompt: "What is in this image?"
     max_new_tokens: 30
