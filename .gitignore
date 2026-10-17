@@ -5,3 +5,6 @@
 
 # PNGs (for now)
 *.png
+
+#ssh terminal
+.idea/*
