@@ -76,7 +76,9 @@ class ChameleonModelWrapper(ChameleonModel):
         """
         batch_size = pixel_values.shape[0]
         # here the only difference is that we return the embedding as well, so that we can use it for the shortcut
-        embedding, _, image_toks = self.vqmodel.encode(pixel_values)
+        outputs = self.vqmodel.encode(pixel_values)
+        embedding = outputs[0]
+        image_toks = outputs[2]
         bpe_toks = self.vocabulary_mapping.convert_img2bpe(image_toks)
         bpe_toks = bpe_toks.view(batch_size, -1)
         return embedding.permute(0, 2, 3, 1).view(-1, 1024, self.vqmodel.quantize.embedding_dim), bpe_toks

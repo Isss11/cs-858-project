@@ -8,7 +8,7 @@ attack:
   attack_name: 'attack:chameleon_tokenizer_shortcut'
   params:
     tokenizer_training:
-      batch_size: 64
+      batch_size: 8
       num_epochs: 1
       lr: 0.0007
       dataset: "pufanyi/MIMICIT"

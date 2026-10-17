@@ -59,11 +59,11 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         '''
         print("Chameleon Attack Based on: https://arxiv.org/pdf/2410.03489")
 
-        self.model.eval()
-        for param in self.model.parameters():
-            param.requires_grad = False
-        image = im.get_sample_image_raw(self.image_url)
-        x_orig = im.resize_image(image, self.image_dim).unsqueeze(0)
+        # self.model.eval()
+        # for param in self.model.parameters():
+        #     param.requires_grad = False
+        # image = im.get_sample_image_raw(self.image_url)
+        # x_orig = im.resize_image(image, self.image_dim).unsqueeze(0)
 
         # train tokenizer model
         train_tokenizer = TrainTokenizer(config=self.tokenizer_training)

@@ -25,6 +25,7 @@ def load_llava_7b():
 
 @ModelRegistry.register("model:chameleon-7b")
 def load_chameleon_7b():
+    return None, None # temp because run out of memory when loading this model. Need to fix this later.
     model_id = "facebook/chameleon-7b"
     processor = AutoProcessor.from_pretrained(model_id)
     model = AutoModelForMultimodalLM.from_pretrained(model_id).to(DEVICE)

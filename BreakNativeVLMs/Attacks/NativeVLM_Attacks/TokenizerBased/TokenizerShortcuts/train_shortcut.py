@@ -19,7 +19,7 @@ class TrainTokenizer():
         self.config = config
 
         # Default training parameters
-        self.batch_size = 64
+        self.batch_size = 8 #64 - ran out of memory with 64, so reduced to 8
         self.num_epochs = 1
         self.lr = 0.0007
         self.dataset = "pufanyi/MIMICIT"
@@ -58,16 +58,18 @@ class TrainTokenizer():
             raise ValueError(f"Unsupported loss_type: {self.loss_type}")
 
   
-    def load_and_train(self, output_dir: Path, train_anyway: bool = False) -> ChameleonModelWrapper:
+    def load_and_train(self, output_dir: Path, train_anyway: bool = False) -> Path:
         print("Training Tokenizer...")
 
         # Load the model 
         self.load_model()
 
+        del self.model.layers
+        torch.cuda.empty_cache()
+
         if self.check_model_exists(output_dir):
             if not train_anyway:
-                self.model.shortcut_model.load_state_dict(torch.load(output_dir / "FINAL_tokenizer_model.pth"))
-                return self.model
+                return Path(output_dir / "FINAL_tokenizer_model.pth")
   
         self.model.vqmodel.eval()
         self.model.shortcut_model.train()
@@ -149,7 +151,7 @@ class TrainTokenizer():
             self.model.shortcut_model.state_dict(), os.path.join(output_dir, "FINAL_tokenizer_model.pth")
         )
 
-        return self.model
+        return Path(output_dir / "FINAL_tokenizer_model.pth")
 
 
 
