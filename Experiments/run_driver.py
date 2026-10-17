@@ -6,10 +6,13 @@ from pathlib import Path
 
 import yaml
 
+USER = "Dominik" # Change this when you run to your name so we dont always have conflicts.....
 EXPERIMENTS_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = EXPERIMENTS_DIR.parent
 CONFIG_DIR = EXPERIMENTS_DIR / "configs"
-CONFIG_SELECTION_FILE = EXPERIMENTS_DIR / "selected_config.txt"
+
+# Also save this file to your experiments dir so we dont have conflicts
+CONFIG_SELECTION_FILE = EXPERIMENTS_DIR / USER / "selected_config.txt"
 
 # Import attack/model modules to execute their registry decorators.
 PLUGIN_MODULES = (

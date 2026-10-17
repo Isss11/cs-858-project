@@ -1,0 +1,27 @@
+output:
+  output_dir: Experiments/outputs/chameleon/tokenizer_shortcut
+  init_dir: True
+
+model: 'model:chameleon-7b'
+
+attack:
+  attack_name: 'attack:chameleon_tokenizer_shortcut'
+  params:
+    tokenizer_training:
+      batch_size: 64
+      num_epochs: 1
+      lr: 0.0007
+      dataset: "pufanyi/MIMICIT"
+      dataset_config_name: 'CGD_Images'
+      model_id: "facebook/chameleon-7b"
+      shortcut_type: "mlp"
+      loss_type: "cosine_similarity"
+    eps: 0.03
+    alpha: 0.008
+    steps: 50
+    random_start: True
+    image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
+    image_dim: null
+    loss_type: "untargeted:pseudo_label"
+    text_prompt: "Describe the image"
+    max_new_tokens: 30

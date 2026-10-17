@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "accelerate>=1.15.0",
+    "datasets>=5.1.0",
     "einops>=0.8.2",
     "huggingface-hub>=1.33.0",
     "matplotlib>=3.11.2",
