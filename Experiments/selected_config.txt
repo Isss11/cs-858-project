@@ -1,1 +1,1 @@
-pgd_llava_adapter.yaml
+pgd_fuyu_image.yaml
