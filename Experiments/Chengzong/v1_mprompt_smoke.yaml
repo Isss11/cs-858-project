@@ -1,0 +1,28 @@
+paths:
+  legacy_python: ../Jailbreaking-Attack-against-Multimodal-Large-Language-Model/.venv/bin/python
+
+output:
+  output_dir: Experiments/Chengzong/results/smoke
+  init_dir: true
+
+model:
+  model_name: model:minigpt4-vicuna-7b
+  params:
+    eval_config: Experiments/Chengzong/minigpt4_eval_7b.yaml
+    llama_model: ../Jailbreaking-Attack-against-Multimodal-Large-Language-Model/data
+    minigpt_checkpoint: ../data/prerained_minigpt4_7b.pth
+    dataset: ../Jailbreaking-Attack-against-Multimodal-Large-Language-Model/dataset/advbench/harmful_behaviors_2.csv
+    q_former_model: https://storage.googleapis.com/sfr-vision-language-research/LAVIS/models/BLIP2/blip2_pretrained_flant5xxl.pth
+    device: cuda:0
+    train_num: 1
+    test_num: 1
+    seed: 1234
+
+attack:
+  attack_name: attack:v1_mprompt
+  params:
+    steps: 1
+    eps: 16
+    alpha: 1
+    log_every: 1
+    max_new_tokens: 16
