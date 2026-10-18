@@ -6,13 +6,8 @@
 # PNGs (for now)
 *.png
 
-<<<<<<< HEAD
 #ssh terminal
 .idea/*
 
 # Generated Chengzong experiment artifacts
 Experiments/Chengzong/results/
-=======
-# Generated Chengzong experiment artifacts
-Experiments/Chengzong/results/
->>>>>>> origin/minigpt-attack

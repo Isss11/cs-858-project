@@ -1,5 +1,5 @@
 paths:
-  # The vendored MiniGPT-4 code requires its original Python/Transformers stack.
+  # The vendored MiniGPT-4 code requires its legacy Python/Transformers stack.
   legacy_python: ../Jailbreaking-Attack-against-Multimodal-Large-Language-Model/.venv/bin/python
 
 output:
