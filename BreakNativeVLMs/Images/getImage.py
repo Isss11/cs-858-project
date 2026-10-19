@@ -13,6 +13,11 @@ def get_sample_image_raw(image_url: str) -> Image:
     image = Image.open(requests.get(image_url, stream=True).raw).convert('RGB')
     return image
 
+def get_image_from_file(image_path: str | Path) -> Image:
+    """Load a local image file and return it as an RGB PIL image."""
+    image = Image.open(image_path).convert('RGB')
+    return image
+
 def resize_image(image: Image, dim: int|None) -> Image:
     if dim is not None:
         transformation = transforms.Compose([
