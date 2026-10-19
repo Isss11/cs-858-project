@@ -8,3 +8,6 @@
 
 #ssh terminal
 .idea/*
+
+# pth files (tokenizer model)
+*.pth

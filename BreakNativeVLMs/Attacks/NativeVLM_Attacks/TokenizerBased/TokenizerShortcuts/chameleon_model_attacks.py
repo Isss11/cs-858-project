@@ -9,7 +9,7 @@ from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 from BreakNativeVLMs.Attacks.attacksUtil import image_pgd
 from transformers import AutoProcessor, ChameleonForConditionalGeneration, ChameleonModel
 
-from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.chameleon_wrapper_class import ChameleonModelWrapper
+from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.chameleon_wrapper_class import ChameleonModelWrapper, ChameleonForConditionalGenerationWrapper
 from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.train_shortcut import TrainTokenizer
 DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
 
@@ -62,29 +62,39 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         # self.model.eval()
         # for param in self.model.parameters():
         #     param.requires_grad = False
-        # image = im.get_sample_image_raw(self.image_url)
-        # x_orig = im.resize_image(image, self.image_dim).unsqueeze(0)
 
         # train tokenizer model
         train_tokenizer = TrainTokenizer(config=self.tokenizer_training)
-        self.shortcut_model= train_tokenizer.load_and_train(output_dir=Path(self.output_dir / "tokenizer"), train_anyway=False)
+        self.shortcut_model_path = train_tokenizer.train(output_dir=Path(self.output_dir / "tokenizer"), train_anyway=False)
 
+        self.model = ChameleonForConditionalGenerationWrapper.from_pretrained(self.tokenizer_training["model_id"],
+                                                           shortcut_type=self.tokenizer_training["shortcut_type"],
+                                                           shortcut_model_path=self.shortcut_model_path).to(DEVICE)
+
+        self.model.eval()
+        for param in self.model.parameters():
+            param.requires_grad = False
+
+        image = im.get_sample_image_raw(self.image_url)
+        x_orig = im.resize_image(image, self.image_dim).unsqueeze(0)
+
+        self.processor = AutoProcessor.from_pretrained(self.tokenizer_training["model_id"])
 
         # Ignore will update after...
         inputs = self.processor(text=self.text_prompt, images=image, return_tensors="pt").to(DEVICE)
-        inputs["image_patches"] = inputs["image_patches"].to(torch.bfloat16)
-        self.saved_original_logits: torch.Tensor = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[:, -self.max_new_tokens:, :]
+        inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
+        self.saved_original_logits = self.model(**inputs).logits[:, -self.max_new_tokens:, :]
 
         generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-        self.saved_original_tokens: torch.Tensor = generation_output[:, -self.max_new_tokens:]
+        self.saved_original_tokens = generation_output[:, -self.max_new_tokens:]
 
-        self.saved_original_input_ids: torch.Tensor = inputs["input_ids"][:, -self.max_new_tokens:]
+        self.saved_original_input_ids= inputs["input_ids"][:, -self.max_new_tokens:]
 
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
         print(f"Original Generation (straight image): {generation_text}")
 
         inputs = self.processor(text=self.text_prompt, images=x_orig, return_tensors="pt", do_rescale=False).to(DEVICE)
-        inputs["image_patches"] = inputs["image_patches"].to(torch.bfloat16)
+        inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
         generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
         print(f"Original Generation (tensor version): {generation_text}")
@@ -100,6 +110,21 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
                   alpha=self.alpha,
                   steps=self.steps,
                   target=target)
+
+        # Check on clean model (no shortcut)
+        del self.model
+
+        self.model = ChameleonModelWrapper.from_pretrained(self.tokenizer_training["model_id"]).to(DEVICE)
+        self.model.eval()
+        for param in self.model.parameters():
+            param.requires_grad = False
+        inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
+        inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
+        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
+        generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
+                                                      skip_special_tokens=True)
+        print(f"Test on CLEAN Model (tensor version): {generation_text}")
+        
 
         im.save_image_from_tensor_01(x_adv, self.output_dir, "x_adv.png")
         im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
@@ -118,7 +143,7 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             self.model.zero_grad()
 
             inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
-            inputs["image_patches"] = inputs["image_patches"].to(torch.bfloat16)
+            inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
 
             model_output_logits = self.model(**inputs).logits[:, -self.max_new_tokens:, :]
 
@@ -139,7 +164,7 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             self.model.zero_grad()
 
             inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
-            inputs["image_patches"] = inputs["image_patches"].to(torch.bfloat16)
+            inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
 
             model_output_logits = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[:, -self.max_new_tokens:, :]
 
@@ -158,7 +183,7 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
 
             inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt", do_rescale=False).to(
                 DEVICE)
-            inputs["image_patches"] = inputs["image_patches"].to(torch.bfloat16)
+            inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
 
             model_output_logits = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[
                 :, -self.max_new_tokens:, :]

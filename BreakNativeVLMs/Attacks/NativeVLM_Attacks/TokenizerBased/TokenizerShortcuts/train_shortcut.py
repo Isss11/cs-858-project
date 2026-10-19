@@ -58,8 +58,9 @@ class TrainTokenizer():
             raise ValueError(f"Unsupported loss_type: {self.loss_type}")
 
   
-    def load_and_train(self, output_dir: Path, train_anyway: bool = False) -> Path:
+    def train(self, output_dir: Path, train_anyway: bool = False) -> Path:
         print("Training Tokenizer...")
+        output_dir.mkdir(parents=True, exist_ok=True)
 
         # Load the model 
         self.load_model()
@@ -136,7 +137,7 @@ class TrainTokenizer():
                     print(f"Loss at iteration {iteration}: {loss.item()}", flush=True)
 
                     iteration += 1
-                    if iteration % 100 == 0:
+                    if iteration % 1000 == 0:
                         torch.save(
                             self.model.shortcut_model.state_dict(),
                             os.path.join(output_dir, f"tokenizer_{self.shortcut_type}_{iteration}.pth"),

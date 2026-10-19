@@ -3,7 +3,7 @@ from transformers import AutoProcessor, AutoModelForMultimodalLM, ChameleonModel
 from transformers.cache_utils import Cache
 from transformers.modeling_outputs import BaseModelOutputWithPast, CausalLMOutputWithPast
 from transformers.utils import add_start_docstrings_to_model_forward, logging, replace_return_docstrings
-from torch import nn
+from torch import nn, Tensor
 from torch.nn import CrossEntropyLoss
 from typing import Optional, Tuple, Union
 
@@ -54,8 +54,8 @@ class TokenizerShortcutMLP(nn.Module):
 
     
 class ChameleonModelWrapper(ChameleonModel):
-    def __init__(self, config, shortcut_type: str = "mlp", **kwargs):
-        super().__init__(config, **kwargs)
+    def __init__(self, config, shortcut_type: str = "mlp", shortcut_model_path: str | None = None, **kwargs):
+        super().__init__(config)
         self.shortcut_type = shortcut_type
 
         if self.shortcut_type == "mlp":
@@ -63,6 +63,10 @@ class ChameleonModelWrapper(ChameleonModel):
                                                        output_dim=config.hidden_size)
         else:
             raise ValueError(f"Unsupported shortcut type: {self.shortcut_type}")
+
+        if shortcut_model_path is not None:
+            self.shortcut_model.load_state_dict(torch.load(shortcut_model_path, map_location="cuda" if torch.cuda.is_available() else "cpu"))
+            print(f"Loaded shortcut model from {shortcut_model_path}")
 
     def get_image_tokens(self, pixel_values: torch.FloatTensor):
         """
@@ -99,6 +103,7 @@ class ChameleonModelWrapper(ChameleonModel):
         # additional arguments for the shortcut
         use_shortcut: bool = False,
         output_vqembeds=False,
+        **kwargs,
     ) -> Union[Tuple, BaseModelOutputWithPast]:
         output_attentions = output_attentions if output_attentions is not None else self.config.output_attentions
         output_hidden_states = (
@@ -244,9 +249,10 @@ class ChameleonModelWrapper(ChameleonModel):
         )
 
 class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration):
-    def __init__(self, config, shortcut_type: str = "mlp", **kwargs):
+    def __init__(self, config, shortcut_type: str = "mlp", shortcut_model_path = None, **kwargs):
         super().__init__(config, **kwargs)
-        self.model = ChameleonModelWrapper(config, shortcut_type=shortcut_type, **kwargs)
+        self.model = ChameleonModelWrapper(config, shortcut_type=shortcut_type, shortcut_model_path=shortcut_model_path,
+                                           **kwargs)
 
     def forward(
         self,
