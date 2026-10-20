@@ -83,6 +83,7 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         # Ignore will update after...
         inputs = self.processor(text=self.text_prompt, images=image, return_tensors="pt").to(DEVICE)
         inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
+
         self.saved_original_logits = self.model(**inputs).logits[:, -self.max_new_tokens:, :]
 
         generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
@@ -91,13 +92,13 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         self.saved_original_input_ids= inputs["input_ids"][:, -self.max_new_tokens:]
 
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
-        print(f"Original Generation (straight image): {generation_text}")
+        print(f"Original Generation Without Shortcut (straight image): {generation_text}")
 
         inputs = self.processor(text=self.text_prompt, images=x_orig, return_tensors="pt", do_rescale=False).to(DEVICE)
         inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
         generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
-        print(f"Original Generation (tensor version): {generation_text}")
+        print(f"Original Generation Without Shortcut (tensor version): {generation_text}")
 
         target = None
         if self.loss_type == "targeted":
@@ -114,7 +115,7 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         # Check on clean model (no shortcut)
         del self.model
 
-        self.model = ChameleonModelWrapper.from_pretrained(self.tokenizer_training["model_id"]).to(DEVICE)
+        self.model = ChameleonForConditionalGeneration.from_pretrained(self.tokenizer_training["model_id"]).to(DEVICE)
         self.model.eval()
         for param in self.model.parameters():
             param.requires_grad = False
@@ -145,18 +146,19 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
             inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
 
-            model_output_logits = self.model(**inputs).logits[:, -self.max_new_tokens:, :]
+            model_output_logits, vq_embeds, shortcut_embedding = self.model(**inputs, use_shortcut=True, output_vqembeds=True)
+            model_output_logits = model_output_logits.logits[:, -self.max_new_tokens:, :]
 
             log_prob_adv = F.log_softmax(model_output_logits, dim=-1)
             prob_original  = F.softmax(self.saved_original_logits, dim=-1)
 
-            generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-            generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
-            print(f"Adversarial Generation: {generation_text}")
-
             loss = F.kl_div(log_prob_adv, prob_original, reduction='batchmean') # want to maximize this divergence
             loss.backward()
             print(f"KL Divergence LOSS: {loss}")
+
+            generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
+            generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
+            print(f"Adversarial Generation: {generation_text}")
             return loss
         elif self.loss_type == "untargeted:pseudo_label":
             # DOES NOT WORK VERY WELL, NEED TO INVESTIGATE

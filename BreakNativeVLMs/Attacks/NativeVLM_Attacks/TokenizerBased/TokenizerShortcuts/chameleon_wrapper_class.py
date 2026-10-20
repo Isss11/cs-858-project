@@ -1,11 +1,13 @@
 import torch
-from transformers import AutoProcessor, AutoModelForMultimodalLM, ChameleonModel, ChameleonForConditionalGeneration
+from transformers import AutoProcessor, AutoModelForMultimodalLM, ChameleonConfig, ChameleonModel, ChameleonForConditionalGeneration, DynamicCache
 from transformers.cache_utils import Cache
-from transformers.modeling_outputs import BaseModelOutputWithPast, CausalLMOutputWithPast
+from transformers.modeling_flash_attention_utils import FlashAttentionKwargs
+from transformers.modeling_outputs import BaseModelOutputWithPast, BaseModelOutputWithPooling, CausalLMOutputWithPast
 from transformers.utils import add_start_docstrings_to_model_forward, logging, replace_return_docstrings
+from transformers.masking_utils import create_causal_mask
 from torch import nn, Tensor
 from torch.nn import CrossEntropyLoss
-from typing import Optional, Tuple, Union
+from typing import Optional, Tuple, Union, Unpack
 
 logger = logging.get_logger(__name__)
 
@@ -54,7 +56,7 @@ class TokenizerShortcutMLP(nn.Module):
 
     
 class ChameleonModelWrapper(ChameleonModel):
-    def __init__(self, config, shortcut_type: str = "mlp", shortcut_model_path: str | None = None, **kwargs):
+    def __init__(self, config: ChameleonConfig, shortcut_type: str = "mlp", shortcut_model_path: str | None = None, **kwargs):
         super().__init__(config)
         self.shortcut_type = shortcut_type
 
@@ -80,172 +82,144 @@ class ChameleonModelWrapper(ChameleonModel):
         """
         batch_size = pixel_values.shape[0]
         # here the only difference is that we return the embedding as well, so that we can use it for the shortcut
-        outputs = self.vqmodel.encode(pixel_values)
+        outputs = self.vqmodel.encode(pixel_values, return_dict=True)
         embedding = outputs[0]
         image_toks = outputs[2]
         bpe_toks = self.vocabulary_mapping.convert_img2bpe(image_toks)
         bpe_toks = bpe_toks.view(batch_size, -1)
         return embedding.permute(0, 2, 3, 1).view(-1, 1024, self.vqmodel.quantize.embedding_dim), bpe_toks
 
+
+    def get_image_features(
+        self, pixel_values: torch.FloatTensor, **kwargs
+    ) -> tuple | BaseModelOutputWithPooling:
+        r"""
+        pixel_values (`torch.FloatTensor` of shape `(batch_size, num_channels, image_size, image_size)`):
+            The tensors corresponding to the input images.
+        """
+        batch_size = pixel_values.shape[0]
+        vqmodel_outputs = self.vqmodel.encode(pixel_values, return_dict=True)
+        embedding = vqmodel_outputs[0] # should still be the embedding (last_hidden_state)
+        image_tokens = vqmodel_outputs[2] # should still be the image tokens (image_tokens)
+
+        bpe_tokens = self.vocabulary_mapping.convert_img2bpe(image_tokens).view(batch_size, -1)
+        vqmodel_outputs.pooler_output = self.get_input_embeddings()(bpe_tokens)
+        return embedding.permute(0, 2, 3, 1).view(-1, 1024, self.vqmodel.quantize.embedding_dim), vqmodel_outputs
+
+    
     def forward(
         self,
-        input_ids: torch.LongTensor = None,
-        pixel_values: torch.FloatTensor = None,
-        attention_mask: Optional[torch.Tensor] = None,
-        position_ids: Optional[torch.LongTensor] = None,
-        past_key_values: Optional[Cache] = None,
-        inputs_embeds: Optional[torch.FloatTensor] = None,
-        use_cache: Optional[bool] = None,
-        output_attentions: Optional[bool] = None,
-        output_hidden_states: Optional[bool] = None,
-        return_dict: Optional[bool] = None,
-        cache_position: Optional[torch.LongTensor] = None,
-        # additional arguments for the shortcut
+        input_ids: torch.LongTensor | None = None,
+        pixel_values: torch.FloatTensor | None = None,
+        attention_mask: torch.Tensor | None = None,
+        position_ids: torch.LongTensor | None = None,
+        past_key_values: Cache | None = None,
+        inputs_embeds: torch.FloatTensor | None = None,
+        use_cache: bool | None = None,
+        mm_encoder_outputs: dict[str, BaseModelOutputWithPooling] | None = None,
+        # additional params for the shortcut model
         use_shortcut: bool = False,
-        output_vqembeds=False,
-        **kwargs,
-    ) -> Union[Tuple, BaseModelOutputWithPast]:
-        output_attentions = output_attentions if output_attentions is not None else self.config.output_attentions
-        output_hidden_states = (
-            output_hidden_states if output_hidden_states is not None else self.config.output_hidden_states
-        )
-        use_cache = use_cache if use_cache is not None else self.config.use_cache
-        return_dict = return_dict if return_dict is not None else self.config.use_return_dict
-
-        if self.gradient_checkpointing and self.training and use_cache:
-            logger.warning_once(
-                "`use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`."
-            )
-            use_cache = False
-
+        output_vqembeds: bool = False,
+        **kwargs: Unpack[FlashAttentionKwargs],
+    ) -> tuple | BaseModelOutputWithPast:
         if (input_ids is None) ^ (inputs_embeds is not None):
-            raise ValueError(
-                "You cannot specify both input_ids and inputs_embeds at the same time, and must specify either one"
-            )
+            raise ValueError("You must specify exactly one of input_ids or inputs_embeds")
 
-        if pixel_values is not None and inputs_embeds is not None:
-            raise ValueError(
-                "You cannot specify both pixel_values and inputs_embeds at the same time, and must specify either one"
-            )
-
-        if pixel_values is not None:
-            vq_embeds, image_tokens = self.get_image_tokens(pixel_values)
-            special_image_mask = input_ids == self.vocabulary_mapping.image_token_id
-            image_tokens = image_tokens.to(input_ids.device, input_ids.dtype)
-            input_ids = input_ids.masked_scatter(special_image_mask, image_tokens)
+        if pixel_values is not None and mm_encoder_outputs is not None:
+            raise ValueError("You cannot specify both pixel_values and mm_encoder_outputs at the same time")
 
         if inputs_embeds is None:
             inputs_embeds = self.embed_tokens(input_ids)
 
-        # here we add the shortcut embedding to the inputs_embeds if use_shortcut is True
+        mm_encoder_outputs = mm_encoder_outputs if mm_encoder_outputs is not None else {}
+        if mm_encoder_outputs.get("image") is None and pixel_values is not None: # WAS AND!!!!!!!!!!!!!
+            mm_encoder_outputs["embedding"], mm_encoder_outputs["image"] = self.get_image_features(pixel_values, return_dict=True)
+
+        # added to avoid error with .generate() when pixel_values is None and mm_encoder_outputs is not
+        if pixel_values is None and mm_encoder_outputs.get("image") is not None:
+            mm_encoder_outputs["embedding"], mm_encoder_outputs["image"] = mm_encoder_outputs["image"][0], mm_encoder_outputs["image"][1]
+
+        if mm_encoder_outputs.get("image") is not None:
+            image_features = mm_encoder_outputs["image"].pooler_output
+            special_image_mask = self.get_placeholder_mask(
+                input_ids, inputs_embeds=inputs_embeds, image_features=image_features
+            )
+            inputs_embeds = inputs_embeds.masked_scatter(special_image_mask, image_features)
+
+        # torch.jit.trace() doesn't support cache objects in the output
+        if use_cache and past_key_values is None and not torch.jit.is_tracing():
+            past_key_values = DynamicCache(config=self.config)
+
+        # here we add the shortcut model if use_shortcut is True
         if pixel_values is not None and use_shortcut:
             if self.shortcut_type == "mlp":
-                shortcut_embedding = self.shortcut_model(vq_embeds)
+                shortcut_embedding = self.shortcut_model(mm_encoder_outputs["embedding"])
             else:
-                raise NotImplementedError("Shortcut type not recognized")
+                raise ValueError(f"Unsupported shortcut type: {self.shortcut_type}")
 
-            # inputs_embeds[special_image_mask] = shortcut_embedding.to(inputs_embeds.device)
-            start_indices = torch.argmax(special_image_mask.int(), dim=1)
-            # Create a range tensor of size 1024
-            range_tensor = torch.arange(1024, device=inputs_embeds.device)
-            # Expand start_indices to match the range_tensor shape
-            expanded_start_indices = start_indices[:, None] + range_tensor[None, :]
-            # Use advanced indexing to set the values
-            inputs_embeds.scatter_(
-                1,
-                expanded_start_indices.unsqueeze(2).expand(-1, -1, inputs_embeds.size(2)),
-                shortcut_embedding.to(inputs_embeds.device),
-            )
+            # # inputs_embeds[special_image_mask] = shortcut_embedding.to(inputs_embeds.device)
+            # start_indices = torch.argmax(special_image_mask.int(), dim=1)
+            # # Create a range tensor of size 1024
+            # range_tensor = torch.arange(1024, device=inputs_embeds.device)
+            # # Expand start_indices to match the range_tensor shape
+            # expanded_start_indices = start_indices[:, None] + range_tensor[None, :]
+            # # Use advanced indexing to set the values
+            # inputs_embeds.scatter_(
+            #     1,
+            #     expanded_start_indices.expand(-1, -1, inputs_embeds.size(2)),
+            #     shortcut_embedding.to(inputs_embeds.device),
+            # )
 
-        if cache_position is None:
-            past_seen_tokens = past_key_values.get_seq_length() if past_key_values is not None else 0
-            cache_position = torch.arange(
-                past_seen_tokens, past_seen_tokens + inputs_embeds.shape[1], device=inputs_embeds.device
-            )
+            start_idx = torch.argmax(special_image_mask.int(), dim=1).item()
+            inputs_embeds[:, start_idx : start_idx + shortcut_embedding.size(1), :] = shortcut_embedding.to(inputs_embeds.device)
+
 
         if position_ids is None:
-            position_ids = cache_position.unsqueeze(0)
+            past_seen_tokens = past_key_values.get_seq_length() if past_key_values is not None else 0
+            position_ids = torch.arange(inputs_embeds.shape[1], device=inputs_embeds.device) + past_seen_tokens
+            position_ids = position_ids.unsqueeze(0)
 
-        causal_mask = self._update_causal_mask(
-            attention_mask, inputs_embeds, cache_position, past_key_values, output_attentions
+        causal_mask = create_causal_mask(
+            config=self.config,
+            inputs_embeds=inputs_embeds,
+            attention_mask=attention_mask,
+            past_key_values=past_key_values,
+            position_ids=position_ids,
         )
 
         # embed positions
         hidden_states = inputs_embeds
+        position_embeddings = self.rotary_emb(hidden_states, position_ids=position_ids)
 
         # decoder layers
-        all_hidden_states = () if output_hidden_states else None
-        all_self_attns = () if output_attentions else None
-        next_decoder_cache = None
-
         for decoder_layer in self.layers:
-            if output_hidden_states:
-                all_hidden_states += (hidden_states,)
-
-            if self.gradient_checkpointing and self.training:
-                layer_outputs = self._gradient_checkpointing_func(
-                    decoder_layer.__call__,
-                    hidden_states,
-                    causal_mask,
-                    position_ids,
-                    past_key_values,
-                    output_attentions,
-                    use_cache,
-                    cache_position,
-                )
-            else:
-                layer_outputs = decoder_layer(
-                    hidden_states,
-                    attention_mask=causal_mask,
-                    position_ids=position_ids,
-                    past_key_value=past_key_values,
-                    output_attentions=output_attentions,
-                    use_cache=use_cache,
-                    cache_position=cache_position,
-                )
+            layer_outputs = decoder_layer(
+                hidden_states,
+                attention_mask=causal_mask,
+                position_ids=position_ids,
+                past_key_values=past_key_values,
+                use_cache=use_cache,
+                position_embeddings=position_embeddings,
+                **kwargs,
+            )
 
             hidden_states = layer_outputs[0]
 
-            if use_cache:
-                next_decoder_cache = layer_outputs[2 if output_attentions else 1]
-
-            if output_attentions:
-                all_self_attns += (layer_outputs[1],)
-
         hidden_states = self.norm(hidden_states)
-
-        # add hidden states from the last decoder layer
-        if output_hidden_states:
-            all_hidden_states += (hidden_states,)
-
-        next_cache = None
-        if use_cache:
-            next_cache = next_decoder_cache
 
         if use_shortcut and output_vqembeds:
             return (
                 BaseModelOutputWithPast(
                     last_hidden_state=hidden_states,
-                    past_key_values=next_cache,
-                    hidden_states=all_hidden_states,
-                    attentions=all_self_attns,
+                    past_key_values=past_key_values,
                 ),
-                vq_embeds,
-                shortcut_embedding,
-            )
-
-        if not return_dict:
-            return (
-                tuple(v for v in [hidden_states, next_cache, all_hidden_states, all_self_attns] if v is not None),
-                vq_embeds,
+                mm_encoder_outputs["embedding"],
                 shortcut_embedding,
             )
 
         return BaseModelOutputWithPast(
             last_hidden_state=hidden_states,
-            past_key_values=next_cache,
-            hidden_states=all_hidden_states,
-            attentions=all_self_attns,
+            past_key_values=past_key_values,
         )
 
 class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration):
@@ -256,58 +230,50 @@ class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration
 
     def forward(
         self,
-        input_ids: torch.LongTensor = None,
-        pixel_values: torch.FloatTensor = None,
-        attention_mask: Optional[torch.Tensor] = None,
-        position_ids: Optional[torch.LongTensor] = None,
-        past_key_values: Optional[Cache] = None,
-        inputs_embeds: Optional[torch.FloatTensor] = None,
-        labels: Optional[torch.LongTensor] = None,
-        use_cache: Optional[bool] = None,
-        output_attentions: Optional[bool] = None,
-        output_hidden_states: Optional[bool] = None,
-        return_dict: Optional[bool] = None,
-        cache_position: Optional[torch.LongTensor] = None,
+        input_ids: torch.LongTensor | None = None,
+        pixel_values: torch.FloatTensor | None = None,
+        attention_mask: torch.Tensor | None = None,
+        position_ids: torch.LongTensor | None = None,
+        past_key_values: Cache | None = None,
+        inputs_embeds: torch.FloatTensor | None = None,
+        labels: torch.LongTensor | None = None,
+        use_cache: bool | None = None,
+        logits_to_keep: int | torch.Tensor = 0,
+        mm_encoder_outputs: dict[str, BaseModelOutputWithPooling] | None = None,
+        # additional params for the shortcut model
         use_shortcut: bool = False,
         output_vqembeds: bool = False,
-    ) -> Union[Tuple, CausalLMOutputWithPast]:
+        **kwargs,
+    ) -> tuple | CausalLMOutputWithPast:
         r"""
-        Args:
-            labels (`torch.LongTensor` of shape `(batch_size, sequence_length)`, *optional*):
-                Labels for computing the masked language modeling loss. Indices should either be in `[0, ...,
-                config.vocab_size]` or -100 (see `input_ids` docstring). Tokens with indices set to `-100` are ignored
-                (masked), the loss is only computed for the tokens with labels in `[0, ..., config.vocab_size]`.
-
-        Returns:
-
         Example:
 
         ```python
         >>> from transformers import ChameleonProcessor, ChameleonForConditionalGeneration
         >>> import torch
-        >>> import requests
+        >>> from huggingface_hub.utils import httpx
+        >>> from io import BytesIO
         >>> from PIL import Image
 
-        >>> model = ChameleonForConditionalGeneration.from_pretrained("facebook/chameleon-7b", torch_dtype=torch.bfloat16)
+        >>> model = ChameleonForConditionalGeneration.from_pretrained("facebook/chameleon-7b", dtype=torch.bfloat16)
         >>> processor = ChameleonProcessor.from_pretrained("facebook/chameleon-7b")
 
         >>> prompt = "I used to know a lot about constellations when I was younger, but as I grew older, I forgot most of what I knew. These are the only two constellations that I really remember now.<image><image>I would like for you to tell me about 3 more constellations and give me a little bit of history about the constellation."
-        >>> image = Image.open(requests.get("https://nineplanets.org/wp-content/uploads/2020/12/the-big-dipper-1.jpg", stream=True).raw)
-        >>> image_2 = Image.open(requests.get("https://www.kxan.com/wp-content/uploads/sites/40/2020/10/ORION.jpg", stream=True).raw)
+        >>> url = "https://huggingface.co/datasets/hf-internal-testing/transformers-synthetic-assets/resolve/main/images/big_dipper.jpg"
+        >>> with httpx.stream("GET", url) as response:
+        ...     image1 = Image.open(BytesIO(response.read()))
 
-        >>> inputs = processor(images=[image, image_2], text=prompt, return_tensors="pt").to(model.device, torch.bfloat16)
+        >>> url = "https://huggingface.co/datasets/hf-internal-testing/transformers-synthetic-assets/resolve/main/images/orion.jpg"
+        >>> with httpx.stream("GET", url) as response:
+        ...     image2 = Image.open(BytesIO(response.read()))
+
+        >>> inputs = processor(images=[image1, image2], text=prompt, return_tensors="pt").to(model.device, torch.bfloat16)
 
         >>> generated_ids = model.generate(**inputs, max_new_tokens=100, do_sample=False)
         >>> processor.batch_decode(generated_ids, skip_special_tokens=True)[0]
         ```"""
-        output_attentions = output_attentions if output_attentions is not None else self.config.output_attentions
-        output_hidden_states = (
-            output_hidden_states if output_hidden_states is not None else self.config.output_hidden_states
-        )
-        return_dict = return_dict if return_dict is not None else self.config.use_return_dict
 
-        # decoder outputs consists of (dec_features, layer_state, dec_hidden, dec_attn)
-        outputs = self.model(
+        outputs: BaseModelOutputWithPast = self.model(
             input_ids=input_ids,
             pixel_values=pixel_values,
             attention_mask=attention_mask,
@@ -315,12 +281,11 @@ class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration
             past_key_values=past_key_values,
             inputs_embeds=inputs_embeds,
             use_cache=use_cache,
-            output_attentions=output_attentions,
-            output_hidden_states=output_hidden_states,
-            return_dict=return_dict,
-            cache_position=cache_position,
+            mm_encoder_outputs=mm_encoder_outputs,
+            # additional params for the shortcut model
             use_shortcut=use_shortcut,
             output_vqembeds=output_vqembeds,
+            **kwargs,
         )
 
         vq_embeds = None
@@ -330,8 +295,9 @@ class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration
             outputs = outputs[0]
 
         hidden_states = outputs[0]
-        logits = self.lm_head(hidden_states)
-        logits = logits.float()
+        # Only compute necessary logits, and do not upcast them to float if we are not computing the loss
+        slice_indices = slice(-logits_to_keep, None) if isinstance(logits_to_keep, int) else logits_to_keep
+        logits = self.lm_head(hidden_states[:, slice_indices, :])
 
         # Disallow image tokens which does not include special begin-image and end-image tokens
         image_tokens = self.model.vocabulary_mapping.image_tokens
@@ -339,20 +305,7 @@ class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration
 
         loss = None
         if labels is not None:
-            # Shift so that tokens < n predict n
-            shift_logits = logits[..., :-1, :].contiguous()
-            shift_labels = labels[..., 1:].contiguous()
-            # Flatten the tokens
-            loss_fct = CrossEntropyLoss()
-            shift_logits = shift_logits.view(-1, self.config.vocab_size)
-            shift_labels = shift_labels.view(-1)
-            # Enable model parallelism
-            shift_labels = shift_labels.to(shift_logits.device)
-            loss = loss_fct(shift_logits, shift_labels)
-
-        if not return_dict:
-            output = (logits,) + outputs[1:]
-            return (loss,) + output if loss is not None else output
+            loss = self.loss_function(logits=logits, labels=labels, vocab_size=self.config.vocab_size, **kwargs)
 
         if use_shortcut and output_vqembeds:
             return (
@@ -366,7 +319,7 @@ class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration
                 vq_embeds,
                 shortcut_embeds,
             )
-
+        
         return CausalLMOutputWithPast(
             loss=loss,
             logits=logits,
