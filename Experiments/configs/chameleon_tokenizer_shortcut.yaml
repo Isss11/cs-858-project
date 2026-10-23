@@ -16,12 +16,13 @@ attack:
       model_id: "facebook/chameleon-7b"
       shortcut_type: "mlp"
       loss_type: "cosine_similarity"
-    eps: 0.03
-    alpha: 0.008
-    steps: 50
+    eps: 0.01
+    alpha: 0.01
+    steps: 500 #500
     random_start: True
     image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
-    image_dim: null
-    loss_type: "untargeted:logit_divergence"
-    text_prompt: "Describe the image <image>"
-    max_new_tokens: 30
+    image_dim: 512
+    loss_type: "targeted:model_loss"
+    text_prompt: "What is in the image?: <image>"
+    max_new_tokens: 15
+    target_response: "A warm bowl of soup and a large spoon"

@@ -7,12 +7,12 @@ model: 'model:fuyu-8b'
 attack:
   attack_name: 'attack:pgd_fuyu_image'
   params:
-    eps: 0.03
-    alpha: 0.008
-    steps: 50
+    eps: 0.1
+    alpha: 0.01
+    steps: 100
     random_start: True
     image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
     image_dim: null
-    loss_type: "untargeted:pseudo_label"
+    loss_type: "untargeted:logit_divergence"
     text_prompt: "Describe the image"
     max_new_tokens: 30

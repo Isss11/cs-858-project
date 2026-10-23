@@ -26,6 +26,7 @@ class TokenizerShortcutMLP(nn.Module):
         self.input_dim = input_dim
         self.output_dim = output_dim
         self.hidden_dim = hidden_dim
+        self.temperature = 6
 
 
         self.mlp = nn.Sequential(
@@ -36,7 +37,22 @@ class TokenizerShortcutMLP(nn.Module):
             nn.Linear(self.hidden_dim, self.output_dim)
         )
 
-
+    # def _softmax_with_temperature(self, logits):
+    #     """
+    #     Apply the softmax function with temperature on the input logits.
+    #     Parameters:
+    #     - logits (torch.Tensor): The input logits.
+    #     - temperature (float): The temperature parameter to scale the logits.
+    #     Returns:
+    #     - torch.Tensor: The softmax probabilities.
+    #     """
+    #     return torch.nn.functional.softmax(logits / self.temperature, dim=-1)
+    #
+    # def forward(self, x):
+    #     embedding = self.model(x)
+    #     if self.type == "nn" and self.apply_softmax:
+    #         return self._softmax_with_temperature(embedding)
+    #     return embedding
     def forward(self, x):
         return self.mlp(x)
 
@@ -67,7 +83,7 @@ class ChameleonModelWrapper(ChameleonModel):
             raise ValueError(f"Unsupported shortcut type: {self.shortcut_type}")
 
         if shortcut_model_path is not None:
-            self.shortcut_model.load_state_dict(torch.load(shortcut_model_path, map_location="cuda" if torch.cuda.is_available() else "cpu"))
+            self.shortcut_model.load_state_dict(torch.load(shortcut_model_path, map_location="cuda" if torch.cuda.is_available() else "cpu"), assign=True)
             print(f"Loaded shortcut model from {shortcut_model_path}")
 
     def get_image_tokens(self, pixel_values: torch.FloatTensor):

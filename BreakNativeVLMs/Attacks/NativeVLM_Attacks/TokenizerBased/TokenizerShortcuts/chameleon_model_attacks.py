@@ -43,6 +43,8 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             "loss_type": "cosine_similarity",
         }
 
+        self.init_attack = True
+
         super().__init__(model=model, processor=processor, params=params)
 
         # self.normalization_mean = torch.tensor(self.processor.image_processor.image_mean).reshape(-1, 1, 1).unsqueeze(0)
@@ -89,10 +91,23 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
         self.saved_original_tokens = generation_output[:, -self.max_new_tokens:]
 
-        self.saved_original_input_ids= inputs["input_ids"][:, -self.max_new_tokens:]
+        self.saved_original_input_ids = inputs["input_ids"]
+        self.prompt_len = self.saved_original_input_ids.shape[1]
+        self.saved_clean_output = generation_output
+        self.saved_clean_output[:, :self.prompt_len] = -100
+
+
 
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
         print(f"Original Generation Without Shortcut (straight image): {generation_text}")
+        self.saved_generation_text = self.text_prompt + " " + generation_text[0]
+
+        if self.loss_type == "targeted:model_loss":
+            self.saved_generation_text = self.text_prompt + " " + self.target_response
+        generation_output = self.processor(text=self.saved_generation_text, images=x_orig, return_tensors="pt").to(DEVICE)
+        self.labels = generation_output["input_ids"]
+        self.labels[:, :self.prompt_len] = -100
+
 
         inputs = self.processor(text=self.text_prompt, images=x_orig, return_tensors="pt", do_rescale=False).to(DEVICE)
         inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
@@ -100,17 +115,19 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
         print(f"Original Generation Without Shortcut (tensor version): {generation_text}")
 
-        target = None
-        if self.loss_type == "targeted":
-            tokenizer = self.processor.tokenizer
-            target = tokenizer(self.target_response, add_special_tokens=False, return_tensors="pt").input_ids.to(DEVICE)[:, -self.max_new_tokens:]
 
         x_adv = image_pgd(loss_fn=self.loss_functions,
                   x=x_orig,
                   eps=self.eps,
                   alpha=self.alpha,
                   steps=self.steps,
-                  target=target)
+                  target=None)
+
+        inputs = self.processor(text=self.text_prompt, images=self.x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
+        inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
+        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens, use_shortcut=True)
+        generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
+        print(f"Final Adv Output (on shortcut): {generation_text}")
 
         # Check on clean model (no shortcut)
         del self.model
@@ -119,16 +136,27 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         self.model.eval()
         for param in self.model.parameters():
             param.requires_grad = False
-        inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
+        inputs = self.processor(text=self.text_prompt, images=self.x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
         inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
         generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
                                                       skip_special_tokens=True)
         print(f"Test on CLEAN Model (tensor version): {generation_text}")
+        print(f"Original Text Generation or TARGET (if targeted): {self.saved_generation_text}")
+
+
+        perturbation = (torch.rand_like(x_orig) * 2 - 1) * self.eps
+        random_test = torch.clip(x_orig + perturbation, 0, 1)
+        inputs = self.processor(text=self.text_prompt, images=random_test, return_tensors="pt", do_rescale=False).to(DEVICE)
+        inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
+        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
+        generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
+                                                      skip_special_tokens=True)
+        print(f"Test on CLEAN Model (random-perturbation): {generation_text}")
         
 
-        im.save_image_from_tensor_01(x_adv, self.output_dir, "x_adv.png")
-        im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
+        im.save_image_from_tensor_01(self.x_adv, self.output_dir, "x_adv.png" if self.image_dim is None else f"x_adv_{self.image_dim}.png")
+        im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png" if self.image_dim is None else f"x_orig_{self.image_dim}.png")
 
 
     def loss_functions(
@@ -153,52 +181,73 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             prob_original  = F.softmax(self.saved_original_logits, dim=-1)
 
             loss = F.kl_div(log_prob_adv, prob_original, reduction='batchmean') # want to maximize this divergence
+            loss.retain_grad()
             loss.backward()
             print(f"KL Divergence LOSS: {loss}")
 
             generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
             generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
             print(f"Adversarial Generation: {generation_text}")
+            if self.init_attack:
+                self.init_attack = False
+                self.best_loss = loss
+                self.x_adv = x_adv
+            else:
+                if loss > self.best_loss:
+                    self.best_loss = loss
+                    self.x_adv = x_adv
             return loss
-        elif self.loss_type == "untargeted:pseudo_label":
-            # DOES NOT WORK VERY WELL, NEED TO INVESTIGATE
-            assert x_orig is not None
+        elif self.loss_type == "untargeted:model_loss":
             self.model.zero_grad()
 
-            inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
+            inputs = self.processor(text=self.saved_generation_text, images=x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
             inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
 
-            model_output_logits = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[:, -self.max_new_tokens:, :]
-
-            generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-            generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
-            print(f"Adversarial Generation: {generation_text}")
-
-            loss = F.cross_entropy(model_output_logits.squeeze(0), self.saved_original_tokens.squeeze(0)) # want to maximize this divergence
-            print(f"Cross Entropy LOSS: {loss}")
+            model_output_logits, vq_embeds, shortcut_embedding = self.model(**inputs, use_shortcut=True, output_vqembeds=True, labels=self.labels)
+            loss = model_output_logits.loss
             loss.backward()
+
+            if self.init_attack:
+                self.init_attack = False
+                self.best_loss = loss
+                self.x_adv = x_adv
+            else:
+                if loss > self.best_loss:
+                    self.best_loss = loss
+                    self.x_adv = x_adv
+            print(f"Model LOSS: {loss} (Best loss: {self.best_loss})")
             return loss
-        elif self.loss_type == "targeted":
-            # Maximize the cosine similarity between x_adv and target
-            assert target is not None
-            self.model.zero_grad()
-
-            inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt", do_rescale=False).to(
-                DEVICE)
+        elif self.loss_type == "targeted:model_loss":
+            inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt",
+                                    do_rescale=False).to(DEVICE)
             inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
-
-            model_output_logits = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[
-                :, -self.max_new_tokens:, :]
-
             generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
             generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
                                                           skip_special_tokens=True)
-            print(f"Adversarial Generation: {generation_text}")
+            print(f"X_adv Generation: {generation_text}")
 
-            loss = - F.cross_entropy(model_output_logits.squeeze(0),
-                                   self.saved_original_tokens.squeeze(0))  # want to maximize this divergence
-            print(f"Cross Entropy LOSS: {loss}")
+
+            self.model.zero_grad()
+
+            inputs = self.processor(text=self.saved_generation_text, images=x_adv, return_tensors="pt",
+                                    do_rescale=False).to(DEVICE)
+            inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
+
+            model_output_logits, vq_embeds, shortcut_embedding = self.model(**inputs, use_shortcut=True,
+                                                                            output_vqembeds=True, labels=self.labels)
+            loss = -1 * model_output_logits.loss
             loss.backward()
+
+            if self.init_attack:
+                self.init_attack = False
+                self.best_loss = loss
+                self.x_adv = x_adv
+            else:
+                if loss > self.best_loss:
+                    self.best_loss = loss
+                    self.x_adv = x_adv
+            #self.x_adv = x_adv
+            print(f"Model LOSS: {loss} (Best loss: {self.best_loss})")
             return loss
         else:
             raise ValueError("ERROR: loss_type given not recognized")
