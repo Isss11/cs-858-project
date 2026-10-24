@@ -15,9 +15,11 @@ CONFIG_SELECTION_FILE = EXPERIMENTS_DIR / "selected_config.txt"
 PLUGIN_MODULES = (
     "BreakNativeVLMs.Models.load_CLIP_encoders",
     "BreakNativeVLMs.Models.load_models",
+    "BreakNativeVLMs.Models.load_adapter_models",
     "BreakNativeVLMs.Attacks.example",
     "BreakNativeVLMs.Attacks.CLIP_Attacks.clip_encoder_attack",
     "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.fuyu_model_attacks",
+    "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.llava_adapter_attacks",
 )
 
 
