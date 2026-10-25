@@ -1,1 +1,1 @@
-pgd_fuyu_image.yaml
+prequant_titok.yaml

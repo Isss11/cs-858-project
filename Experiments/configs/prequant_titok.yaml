@@ -1,0 +1,17 @@
+output:
+  output_dir: Experiments/outputs/prequant_titok
+  init_dir: True
+
+model: 'clip:ViT-B/16'
+
+attack:
+  attack_name: 'attack:prequant_titok'
+  params:
+    eps: 0.03
+    alpha: 0.008
+    steps: 10
+    random_start: True
+    image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
+    image_dim: 224
+    loss_type: "targeted"
+    target_prompt: "picture of two dogs"
