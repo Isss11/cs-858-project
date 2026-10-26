@@ -1,7 +1,7 @@
 import torch
 
 def image_pgd(loss_fn, x: torch.Tensor, eps: float,
-              alpha: float, steps: int, target = None):
+              alpha: float, steps: int, target = None, only_top_grads: float = 1.0):
     """ Standard PGD algorithm on images where the expected inputs are [0,1].
     If your image does not follow the [0,1] ranges, please resize before calling
     this function.
@@ -22,6 +22,23 @@ def image_pgd(loss_fn, x: torch.Tensor, eps: float,
         loss = loss_fn(x + perturbation, target, x)
         with torch.no_grad():
             grad = perturbation.grad.data
+
+            assert only_top_grads >= 0 and only_top_grads <= 1
+            if only_top_grads < 1.0:
+                # Calculate the gradient magnitude
+                grad_magnitude = torch.abs(grad)
+                # Determine the threshold for the top N% of gradients
+                k = int(
+                    only_top_grads * grad_magnitude.numel()
+                )  # N% of the total number of elements
+                threshold = torch.kthvalue(
+                    grad_magnitude.view(-1), k=grad_magnitude.numel() - k + 1
+                ).values
+                # Create a mask for the top 20% gradients
+                mask = grad_magnitude >= threshold
+                # Calculate update direction based on the mask
+                grad = mask.to(grad.dtype) * grad
+
             grad_sign = grad.sign()
             perturbation = perturbation + alpha * grad_sign
 

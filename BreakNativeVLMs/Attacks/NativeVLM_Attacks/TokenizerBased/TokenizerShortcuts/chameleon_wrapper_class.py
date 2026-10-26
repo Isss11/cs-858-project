@@ -121,8 +121,7 @@ class ChameleonModelWrapper(ChameleonModel):
         bpe_tokens = self.vocabulary_mapping.convert_img2bpe(image_tokens).view(batch_size, -1)
         vqmodel_outputs.pooler_output = self.get_input_embeddings()(bpe_tokens)
         return embedding.permute(0, 2, 3, 1).view(-1, 1024, self.vqmodel.quantize.embedding_dim), vqmodel_outputs
-
-    
+        
     def forward(
         self,
         input_ids: torch.LongTensor | None = None,
@@ -150,7 +149,7 @@ class ChameleonModelWrapper(ChameleonModel):
         mm_encoder_outputs = mm_encoder_outputs if mm_encoder_outputs is not None else {}
         if mm_encoder_outputs.get("image") is None and pixel_values is not None: # WAS AND!!!!!!!!!!!!!
             mm_encoder_outputs["embedding"], mm_encoder_outputs["image"] = self.get_image_features(pixel_values, return_dict=True)
-
+        
         # added to avoid error with .generate() when pixel_values is None and mm_encoder_outputs is not
         if pixel_values is None and mm_encoder_outputs.get("image") is not None:
             mm_encoder_outputs["embedding"], mm_encoder_outputs["image"] = mm_encoder_outputs["image"][0], mm_encoder_outputs["image"][1]
@@ -167,7 +166,7 @@ class ChameleonModelWrapper(ChameleonModel):
             past_key_values = DynamicCache(config=self.config)
 
         # here we add the shortcut model if use_shortcut is True
-        if pixel_values is not None and use_shortcut:
+        if (pixel_values is not None) and use_shortcut: # PROBLEM: in .generate we never get here because pixel_values is None
             if self.shortcut_type == "mlp":
                 shortcut_embedding = self.shortcut_model(mm_encoder_outputs["embedding"])
             else:
@@ -307,7 +306,7 @@ class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration
         vq_embeds = None
         if isinstance(outputs, tuple):
             vq_embeds = outputs[1]
-            shortcut_embeds = outputs[-2]
+            shortcut_embeds = outputs[2]
             outputs = outputs[0]
 
         hidden_states = outputs[0]
@@ -343,3 +342,39 @@ class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration
             hidden_states=outputs.hidden_states,
             attentions=outputs.attentions,
         )
+
+    @torch.no_grad()
+    def generate_with_shortcut(
+            self,
+            shortcut_type: str = "mlp",
+            input_ids: torch.LongTensor | None = None,
+            pixel_values: torch.FloatTensor | None = None,
+            attention_mask: torch.Tensor | None = None,
+            position_ids: torch.LongTensor | None = None,
+            **gen_kwargs,
+        ):
+
+        embeds, mm_encoder_output_image = self.get_image_features(pixel_values=pixel_values)
+        inputs_embeds = self.model.embed_tokens(input_ids)
+
+        image_features = mm_encoder_output_image.pooler_output
+        special_image_mask = self.model.get_placeholder_mask(
+            input_ids, inputs_embeds=inputs_embeds, image_features=image_features
+        )
+        inputs_embeds = inputs_embeds.masked_scatter(special_image_mask, image_features)
+        
+        if shortcut_type == "mlp":
+            shortcut_embedding = self.model.shortcut_model(embeds)
+        else:
+            raise ValueError(f"Unsupported shortcut type: {shortcut_type}")
+        
+        start_idx = torch.argmax(special_image_mask.int(), dim=1).item()
+        inputs_embeds[:, start_idx : start_idx + shortcut_embedding.size(1), :] = shortcut_embedding.to(inputs_embeds.device)
+    
+        out = self.generate(
+            input_ids=input_ids,
+            inputs_embeds=inputs_embeds,
+            attention_mask=attention_mask,
+            **gen_kwargs
+        )
+        return out 

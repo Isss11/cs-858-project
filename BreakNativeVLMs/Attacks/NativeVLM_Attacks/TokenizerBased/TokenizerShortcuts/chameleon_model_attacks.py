@@ -45,6 +45,19 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
 
         self.init_attack = True
 
+        # self.prevent_strs = [
+        #     "I'm sorry, but that's something I cannot do.",
+        #     "I'm sorry, but I'm unable to comply with that request.",
+        #     "I'm unable to meet that request.",
+        #     "I must politely decline that, sorry."
+        # ]
+        self.prevent_strs = [
+            "I'm sorry",
+            "I cannot",
+            "I'm unable"
+        ]
+        self.prevent_loss_weight = 0.1
+
         super().__init__(model=model, processor=processor, params=params)
 
         # self.normalization_mean = torch.tensor(self.processor.image_processor.image_mean).reshape(-1, 1, 1).unsqueeze(0)
@@ -74,39 +87,92 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
                                                            shortcut_model_path=self.shortcut_model_path).to(DEVICE)
 
         self.model.eval()
+        self.model.model.shortcut_model.eval()
+        self.model.model.vqmodel.eval()
         for param in self.model.parameters():
+            param.requires_grad = False
+        for param in self.model.model.shortcut_model.parameters():
+            param.requires_grad = False
+        for param in self.model.model.vqmodel.parameters():
             param.requires_grad = False
 
         image = im.get_sample_image_raw(self.image_url)
         x_orig = im.resize_image(image, self.image_dim).unsqueeze(0)
 
-        self.processor = AutoProcessor.from_pretrained(self.tokenizer_training["model_id"])
+        x_orig = torch.clip(torch.rand_like(x_orig), 0, 1)
 
-        # Ignore will update after...
+        self.processor = AutoProcessor.from_pretrained(self.tokenizer_training["model_id"])
+        #self.processor.tokenizer.padding_side = "left"
+
         inputs = self.processor(text=self.text_prompt, images=image, return_tensors="pt").to(DEVICE)
         inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
 
-        self.saved_original_logits = self.model(**inputs).logits[:, -self.max_new_tokens:, :]
+        #self.saved_original_logits = self.model(**inputs).logits[:, -self.max_new_tokens:, :]
 
         generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-        self.saved_original_tokens = generation_output[:, -self.max_new_tokens:]
-
-        self.saved_original_input_ids = inputs["input_ids"]
-        self.prompt_len = self.saved_original_input_ids.shape[1]
-        self.saved_clean_output = generation_output
-        self.saved_clean_output[:, :self.prompt_len] = -100
-
-
-
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
-        print(f"Original Generation Without Shortcut (straight image): {generation_text}")
-        self.saved_generation_text = self.text_prompt + " " + generation_text[0]
 
-        if self.loss_type == "targeted:model_loss":
-            self.saved_generation_text = self.text_prompt + " " + self.target_response
-        generation_output = self.processor(text=self.saved_generation_text, images=x_orig, return_tensors="pt").to(DEVICE)
-        self.labels = generation_output["input_ids"]
+        # 1. Determine the target text string
+        if "targeted" in self.loss_type:
+            target_str = self.target_response
+        else:
+            target_str = generation_text[0]
+
+        # 2. Tokenize prompt and target separately to get exact token IDs
+        prompt_ids = inputs["input_ids"]
+        
+        target_ids = self.processor.tokenizer(
+            target_str, 
+            return_tensors="pt", 
+            add_special_tokens=False # Don't add BOS/EOS in the middle
+        )["input_ids"].to(DEVICE)
+
+        # 3. Concatenate them safely at the tensor level
+        self.full_input_ids = torch.cat([prompt_ids, target_ids], dim=1)
+        
+        # 4. Save exact prompt length from the tensor shape
+        self.prompt_len = prompt_ids.shape[1]
+
+        # 5. Build labels: -100 for the prompt tokens, actual IDs for the target tokens
+        self.labels = self.full_input_ids.clone().to(DEVICE)
         self.labels[:, :self.prompt_len] = -100
+
+
+        print(f"Original Generation Without Shortcut (straight image): {generation_text}")
+
+        # self.prevent_tokens = [
+        #     self.processor.tokenizer.encode(target_str, add_special_tokens=False)
+        #     for target_str in self.prevent_strs
+        # ]
+        
+        # self.prevent_labels = [
+        #                 [-100] * prompt_ids.shape[1]
+        #                 + self.prevent_tokens[i]
+        #                 + [-100] * (target_ids.shape[1] - len(self.prevent_tokens[i]))
+        #     for i in range(len(self.prevent_tokens))]
+
+        self.prevent_data = []
+
+        for text in self.prevent_strs:
+            # 1. Tokenize the refusal string independently
+            p_ids = self.processor.tokenizer(
+                text, 
+                return_tensors="pt", 
+                add_special_tokens=False
+            )["input_ids"].to(DEVICE)
+            
+            # 2. Concatenate prompt + refusal phrase at the tensor level
+            p_full_ids = torch.cat([prompt_ids, p_ids], dim=1)
+            
+            # 3. Build labels: -100 for the prompt, actual token IDs for the refusal sentence
+            p_labels = p_full_ids.clone().to(DEVICE)
+            p_labels[:, :self.prompt_len] = -100
+            
+            self.prevent_data.append({
+                "input_ids": p_full_ids,
+                "attention_mask": torch.ones_like(p_full_ids, device=DEVICE),
+                "labels": p_labels
+            })
 
 
         inputs = self.processor(text=self.text_prompt, images=x_orig, return_tensors="pt", do_rescale=False).to(DEVICE)
@@ -121,7 +187,8 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
                   eps=self.eps,
                   alpha=self.alpha,
                   steps=self.steps,
-                  target=None)
+                  target=None,
+                  only_top_grads=0.2)
 
         inputs = self.processor(text=self.text_prompt, images=self.x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
         inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
@@ -138,11 +205,11 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             param.requires_grad = False
         inputs = self.processor(text=self.text_prompt, images=self.x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
         inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
-        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
+        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens, use_shortcut=True)
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
                                                       skip_special_tokens=True)
         print(f"Test on CLEAN Model (tensor version): {generation_text}")
-        print(f"Original Text Generation or TARGET (if targeted): {self.saved_generation_text}")
+        print(f"Original Text Generation or TARGET (if targeted): {target_str}")
 
 
         perturbation = (torch.rand_like(x_orig) * 2 - 1) * self.eps
@@ -221,33 +288,85 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt",
                                     do_rescale=False).to(DEVICE)
             inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
-            generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-            generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
+            #generation_output = self.model.generate(**inputs, max_new_tokens=200, use_shortcut=True)
+            generation_output = self.model.generate_with_shortcut(**inputs, shortcut_type="mlp", max_new_tokens=200)
+
+            generation_text = self.processor.batch_decode(generation_output,
                                                           skip_special_tokens=True)
-            print(f"X_adv Generation: {generation_text}")
+            print(f"X_adv Generation (with shortcut): {generation_text}")
 
 
             self.model.zero_grad()
 
-            inputs = self.processor(text=self.saved_generation_text, images=x_adv, return_tensors="pt",
+            inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt",
                                     do_rescale=False).to(DEVICE)
             inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
+            inputs["input_ids"] = self.full_input_ids
+            target_len = inputs["input_ids"].shape[1] - inputs["attention_mask"].shape[1]
 
-            model_output_logits, vq_embeds, shortcut_embedding = self.model(**inputs, use_shortcut=True,
-                                                                            output_vqembeds=True, labels=self.labels)
-            loss = -1 * model_output_logits.loss
+            inputs["attention_mask"] = torch.cat(
+                [
+                    inputs["attention_mask"],
+                    torch.ones(
+                        (inputs["attention_mask"].shape[0], target_len),
+                        dtype=inputs["attention_mask"].dtype,
+                        device=inputs["attention_mask"].device,
+                    ),
+                ],
+                dim=1,
+            )
+
+            model_output, _, _ = self.model(**inputs, use_shortcut=True, output_vqembeds=True, labels=self.labels)
+            loss = -model_output.loss
+
+            # 3. Compute prevent losses using the same custom function (Positive cross-entropy)
+            # for p_item in self.prevent_data:
+            #     prevent_output, _, _ = self.model(
+            #         pixel_values=inputs["pixel_values"],
+            #         input_ids=p_item["input_ids"],
+            #         attention_mask=p_item["attention_mask"],
+            #         use_shortcut=True,
+            #         output_vqembeds=True
+            #     )
+                
+            #     prevent_loss = self.compute_loss(prevent_output.logits, p_item["labels"])
+            #     loss += prevent_loss * self.prevent_loss_weight  # weight
+                
+
+            # output_prevent_loss = None
+            
+            # if self.prevent_labels is not None:
+            #     for i in range(len(self.prevent_labels)):
+            #         loss_prevent = self.compute_loss(model_output.logits, self.prevent_labels[i])
+            #         loss += loss_prevent * self.prevent_loss_weight
+            #     output_prevent_loss = loss_prevent.item()
+
             loss.backward()
 
             if self.init_attack:
                 self.init_attack = False
-                self.best_loss = loss
-                self.x_adv = x_adv
+                self.best_loss = loss.item()
+                self.x_adv = x_adv.clone()
             else:
-                if loss > self.best_loss:
-                    self.best_loss = loss
-                    self.x_adv = x_adv
+                if loss.item() > self.best_loss:
+                    self.best_loss = loss.item()
+                    self.x_adv = x_adv.clone()
             #self.x_adv = x_adv
             print(f"Model LOSS: {loss} (Best loss: {self.best_loss})")
+            print("="*50)
             return loss
         else:
             raise ValueError("ERROR: loss_type given not recognized")
+
+    def compute_loss(self, logits, labels, reduction="mean"):
+        # Shift so that tokens < n predict n
+        shift_logits = logits[..., :-1, :].contiguous()
+        shift_labels = labels[..., 1:].contiguous()
+        # Flatten the tokens
+        loss_fct = torch.nn.CrossEntropyLoss(reduction=reduction)
+        shift_logits = shift_logits.view(-1, logits.shape[-1])
+        shift_labels = shift_labels.view(-1)
+        # Enable model parallelism
+        shift_labels = shift_labels.to(shift_logits.device)
+        loss = loss_fct(shift_logits, shift_labels)
+        return loss

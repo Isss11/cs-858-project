@@ -11,3 +11,6 @@
 
 # pth files (tokenizer model)
 *.pth
+
+# vscode files
+.vscode/*
