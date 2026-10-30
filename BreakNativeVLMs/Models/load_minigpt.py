@@ -55,7 +55,7 @@ class MiniGPTAttackModel(nn.Module):
             f"model.q_former_model={q_former_model}",
         ]
 
-                cfg = Config(
+        cfg = Config(
             SimpleNamespace(
                 cfg_path=str(eval_config),
                 options=options,
