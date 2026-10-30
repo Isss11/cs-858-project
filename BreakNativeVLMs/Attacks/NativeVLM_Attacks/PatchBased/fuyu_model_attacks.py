@@ -43,7 +43,7 @@ class PGD_CLIP_Attack(BaseAttack):
         generation_text = processor.batch_decode(generation_output[:, -7:], skip_special_tokens=True)
         assert generation_text == ['A blue bus parked on the side of a road.']
         '''
-        print("hello, this is a sample attack on Fuyu with PGD")
+        print("Hello, this is a sample attack on Fuyu with PGD")
 
         self.model.eval()
         for param in self.model.parameters():
@@ -105,9 +105,7 @@ class PGD_CLIP_Attack(BaseAttack):
             log_prob_adv = F.log_softmax(model_output_logits, dim=-1)
             prob_original  = F.softmax(self.saved_original_logits, dim=-1)
 
-            generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-            generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
-            print(f"Adversarial Generation: {generation_text}")
+            self._print_adversarial_generation(inputs)
 
             loss = F.kl_div(log_prob_adv, prob_original, reduction='batchmean') # want to maximize this divergence
             loss.backward()
@@ -123,9 +121,7 @@ class PGD_CLIP_Attack(BaseAttack):
 
             model_output_logits = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[:, -self.max_new_tokens:, :]
 
-            generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-            generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
-            print(f"Adversarial Generation: {generation_text}")
+            self._print_adversarial_generation(inputs)
 
             loss = F.cross_entropy(model_output_logits.squeeze(0), self.saved_original_tokens.squeeze(0)) # want to maximize this divergence
             print(f"Cross Entropy LOSS: {loss}")
@@ -143,10 +139,7 @@ class PGD_CLIP_Attack(BaseAttack):
             model_output_logits = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[
                 :, -self.max_new_tokens:, :]
 
-            generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-            generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
-                                                          skip_special_tokens=True)
-            print(f"Adversarial Generation: {generation_text}")
+            self._print_adversarial_generation(inputs)
 
             loss = - F.cross_entropy(model_output_logits.squeeze(0),
                                    self.saved_original_tokens.squeeze(0))  # want to maximize this divergence
@@ -155,4 +148,15 @@ class PGD_CLIP_Attack(BaseAttack):
             return loss
         else:
             raise ValueError("ERROR: loss_type given not recognized")
+
+    def _print_adversarial_generation(self, inputs) -> None:
+        generation_output = self.model.generate(
+            **inputs,
+            max_new_tokens=self.max_new_tokens,
+        )
+        generation_text = self.processor.batch_decode(
+            generation_output[:, -self.max_new_tokens :],
+            skip_special_tokens=True,
+        )
+        print(f"Adversarial Generation: {generation_text}")
 

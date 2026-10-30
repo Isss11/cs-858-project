@@ -14,7 +14,7 @@ class AttackExample(BaseAttack):
         # do anything else you need to here
 
     def run_attack(self):
-        print("hello, this is my attack")
+        print("Hello, this is my attack")
         print(f"a={self.a}")
         print(f"b={self.b}")
         print(f"c={self.c}")
