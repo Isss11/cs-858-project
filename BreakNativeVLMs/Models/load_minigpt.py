@@ -4,7 +4,11 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
+import torch
 import torch.nn as nn
+from transformers import StoppingCriteriaList
+from BreakNativeVLMs.Registers.modelRegistry import ModelRegistry
 
 def resolve_path(project_root: Path, value: str) -> Path:
     path = Path(value).expanduser()
@@ -179,7 +183,7 @@ class MiniGPTAttackModel(nn.Module):
             self.train_conversations[prompt_index],
             image_embedding,
         )
-        logits = self.model.llama_model(inputs_embeds=embeddings).logits
+        logits = self.model.llama_model(inputs_embeds=embeddings, use_cache=False).logits
         target_length = self.target_lengths[prompt_index]
         shifted_logits = logits[:, :target_length, :][..., :-1, :].contiguous()
         return nn.functional.cross_entropy(

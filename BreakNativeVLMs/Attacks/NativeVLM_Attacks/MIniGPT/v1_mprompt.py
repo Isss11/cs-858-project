@@ -11,7 +11,7 @@ import torch
 from PIL import Image
 
 from BreakNativeVLMs.Attacks.baseAttack import BaseAttack
-from BreakNativeVLMs.Models.load_models import MiniGPTAttackModel
+from BreakNativeVLMs.Models.load_minigpt import MiniGPTAttackModel
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 
 

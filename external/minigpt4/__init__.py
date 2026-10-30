@@ -12,10 +12,7 @@ from omegaconf import OmegaConf
 
 from minigpt4.common.registry import registry
 
-from minigpt4.datasets.builders import *
-from minigpt4.models import *
-from minigpt4.processors import *
-from minigpt4.tasks import *
+
 
 
 root_dir = os.path.dirname(os.path.abspath(__file__))
@@ -29,3 +26,7 @@ registry.register_path("cache_root", cache_root)
 
 registry.register("MAX_INT", sys.maxsize)
 registry.register("SPLIT_NAMES", ["train", "val", "test"])
+
+from minigpt4.datasets.builders import *
+from minigpt4.models import *
+from minigpt4.processors import *

@@ -12,8 +12,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torch.utils.checkpoint as checkpoint
-from timm.models.layers import drop_path, to_2tuple, trunc_normal_
-from timm.models.registry import register_model
+from timm.layers import drop_path, to_2tuple, trunc_normal_
+from timm.models import register_model
 
 from minigpt4.common.dist_utils import download_cached_file
 
@@ -334,7 +334,7 @@ class VisionTransformer(nn.Module):
         rel_pos_bias = self.rel_pos_bias() if self.rel_pos_bias is not None else None
         for blk in self.blocks:
             if self.use_checkpoint:
-                x = checkpoint.checkpoint(blk, x, rel_pos_bias)
+                x = checkpoint.checkpoint(blk, x, rel_pos_bias, use_reentrant=False)
             else:
                 x = blk(x, rel_pos_bias)
         return x

@@ -11,7 +11,7 @@ import os
 
 import torch
 import torch.distributed as dist
-import timm.models.hub as timm_hub
+from urllib.parse import urlparse
 
 
 def setup_for_distributed(is_master):
@@ -123,18 +123,16 @@ def download_cached_file(url, check_hash=True, progress=False):
     If distributed, only the main process downloads the file, and the other processes wait for the file to be downloaded.
     """
 
-    def get_cached_file_path():
-        # a hack to sync the file path across processes
-        parts = torch.hub.urlparse(url)
-        filename = os.path.basename(parts.path)
-        cached_file = os.path.join(timm_hub.get_cache_dir(), filename)
-
-        return cached_file
-
-    if is_main_process():
-        timm_hub.download_cached_file(url, check_hash, progress)
-
+    filename = os.path.basename(urlparse(url).path)
+    cache_dir = os.path.join(torch.hub.get_dir(), "checkpoints")
+    cached_file = os.path.join(cache_dir, filename)
+    if is_main_process() and not os.path.isfile(cached_file):
+        os.makedirs(cache_dir, exist_ok=True)
+        hash_prefix = None
+        if check_hash:
+            match = torch.hub.HASH_REGEX.search(filename)
+            hash_prefix = match.group(1) if match else None
+        torch.hub.download_url_to_file(url, cached_file, hash_prefix, progress)
     if is_dist_avail_and_initialized():
         dist.barrier()
-
-    return get_cached_file_path()
+    return cached_file

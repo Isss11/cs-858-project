@@ -8,7 +8,6 @@ import itertools
 import numpy as np
 from PIL import Image
 from torch.utils.data import Dataset
-from visual_genome import local
 
 
 
@@ -23,6 +22,8 @@ class ReferVisualGenomeDataset(Dataset):
 
         self.vis_processor = vis_processor
         self.text_processor = text_processor
+
+        from visual_genome import local
 
         all_regions = local.get_all_region_descriptions(self.data_dir)
         all_regions = [region for regions in all_regions for region in regions]
