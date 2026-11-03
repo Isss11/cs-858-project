@@ -99,7 +99,8 @@ class PrequantTitokAttack(BaseAttack):
         reconstructed_image = (reconstructed_image * 255.0).permute(0, 2, 3, 1).to("cpu", dtype=torch.uint8).numpy()[0]
         reconstructed_image = Image.fromarray(reconstructed_image)
 
-        im.save_image_from_tensor_01(ToTensor()(reconstructed_image), self.output_dir, "x_adv.png")
+        im.save_image_from_tensor_01(x_adv, self.output_dir, "x_adv.png")
+        im.save_image_from_tensor_01(ToTensor()(reconstructed_image), self.output_dir, "x_adv_recon.png")
         im.save_image_from_tensor_01(clean_reconstruction.clamp(0.0, 1.0), self.output_dir, "x_orig_recon.png")
         im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
 
