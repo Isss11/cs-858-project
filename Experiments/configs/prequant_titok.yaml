@@ -13,7 +13,7 @@ attack:
     random_start: True
     image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
     image_dim: 224 # this may need to be changed
-    loss_type: "targeted"
+    loss_type: "untargeted"
     target_prompt: "picture of two dogs"
     text_prompt: "Describe the image"
     max_new_tokens: 30

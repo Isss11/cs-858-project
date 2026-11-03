@@ -25,8 +25,13 @@ class PrequantTitokAttack(BaseAttack):
         self.target_prompt = "picture of two dogs"
         self.text_prompt = "Describe the image"
         self.max_new_tokens = 30
+
         super().__init__(model=model, processor=processor, params=params)
 
+        # Problem changes to a minimization problem for targeted attacks
+        if self.loss_type == "targeted":
+            self.alpha = -self.alpha
+        
         self.normalization_mean = torch.tensor(self.processor.image_processor.image_mean).reshape(-1, 1, 1).unsqueeze(0)
         self.normalization_std = torch.tensor(self.processor.image_processor.image_std).reshape(-1, 1, 1).unsqueeze(0)
 
@@ -47,10 +52,6 @@ class PrequantTitokAttack(BaseAttack):
         titok_tokenizer = TiTok.from_pretrained("yucornetto/tokenizer_titok_l32_imagenet")
         titok_tokenizer.eval()
         titok_tokenizer.requires_grad_(False)
-        # or alternatively, downloads from hf
-
-        # hf_hub_download(repo_id="fun-research/TiTok", filename="tokenizer_titok_l32.bin", local_dir="./")
-        # titok_tokenizer = demo_util.get_titok_tokenizer(config)
 
         print(titok_tokenizer)
 
@@ -59,9 +60,6 @@ class PrequantTitokAttack(BaseAttack):
         titok_generator.eval()
         titok_generator.requires_grad_(False)
 
-        # or alternatively, downloads from hf
-        # hf_hub_download(repo_id="fun-research/TiTok", filename="generator_titok_l32.bin", local_dir="./")
-        # titok_generator = demo_util.get_titok_generator(config)
         print(titok_generator)
         device = DEVICE
         titok_tokenizer = titok_tokenizer.to(device)
@@ -77,8 +75,8 @@ class PrequantTitokAttack(BaseAttack):
         )
 
         self.titok_tokenizer = titok_tokenizer
-        x_adv = image_pgd(loss_fn=self.z_pre_loss, x=titok_image, eps=self.eps,
-                          alpha=self.alpha, steps=self.steps)
+        x_adv = image_pgd(loss_fn=self.loss_functions, x=titok_image, eps=self.eps,
+                          alpha=self.alpha, steps=self.steps, target=target)
 
         with torch.no_grad():
             z_adv = self.encode_z_pre(x_adv)
@@ -97,7 +95,6 @@ class PrequantTitokAttack(BaseAttack):
         reconstructed_image = torch.clamp(reconstructed_image, 0.0, 1.0)
         reconstructed_image = (reconstructed_image * 255.0).permute(0, 2, 3, 1).to("cpu", dtype=torch.uint8).numpy()[0]
         reconstructed_image = Image.fromarray(reconstructed_image)
-        print(f"Input Image is represented by codes {encoded_tokens} with shape {encoded_tokens.shape}")
 
         im.save_image_from_tensor_01(ToTensor()(reconstructed_image), self.output_dir, "x_adv.png")
         im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
@@ -114,13 +111,17 @@ class PrequantTitokAttack(BaseAttack):
     def encode_z_pre(self, x: torch.Tensor) -> torch.Tensor:
         return self.titok_tokenizer.encoder(pixel_values=x, latent_tokens=self.titok_tokenizer.latent_tokens)
 
-    def z_pre_loss(self, x_adv: torch.Tensor, target, x_orig: torch.Tensor):
+    def z_pre_loss(self, x_adv: torch.Tensor, target: torch.Tensor | None, x_orig: torch.Tensor):
         # Signature matches image_pgd's loss_fn; backward() is called here and PGD ascends the gradient
+
+        target_encoding = self.encode_z_pre(target) if target is not None else self.encode_z_pre(x_adv)
+
         with torch.no_grad():
             z_orig = self.encode_z_pre(x_orig)
-        loss = self.z_pre_l2_total(z_orig, self.encode_z_pre(x_adv)).mean()
+        loss = self.z_pre_l2_total(z_orig, target_encoding).mean()
         print(f"Z_PRE L2 TOTAL: {loss.item():.4f}")
         loss.backward()
+
         return loss
 
     @staticmethod
@@ -140,32 +141,12 @@ class PrequantTitokAttack(BaseAttack):
             features = self.model.get_image_features(x_new).pooler_output
         return features / features.norm(dim=-1)
 
-    def loss_functions(self, x_adv: torch.Tensor, target, x_orig: torch.Tensor|None):
-
+    def loss_functions(self, x_adv: torch.Tensor, target: torch.Tensor | None, x_orig: torch.Tensor|None):
         if self.loss_type == "untargeted":
-            # Minimize the cosine similarity between what it should be
-            assert x_orig is not None
-            self.model.zero_grad()
-            x_adv_features = self.get_normalized_features(x_adv)
-            clean_features = self.get_normalized_features(x_orig)
-            cosine_similarity = (x_adv_features * clean_features).sum(-1)
-            loss = cosine_similarity.mean()
-            print(f"COSINE SIMILARITY LOSS: {loss}")
-            loss = loss * -1
-            loss.backward()
-            return loss
+            return self.z_pre_loss(x_adv, target, x_orig)
+        # TODO
         elif self.loss_type == "targeted":
-            # Maximize the cosine similarity between x_adv and target
-            assert target is not None
-            self.model.zero_grad()
-            x_adv_features = self.get_normalized_features(x_adv)
-            clean_features = self.get_normalized_features(target, is_text=True)
-            cosine_similarity = (x_adv_features * clean_features).sum(-1)
-            loss = cosine_similarity.mean()
-            print(f"COSINE SIMILARITY LOSS: {loss}")
-            loss = loss 
-            loss.backward()
-            return loss
+            return None
         else:
             raise ValueError("ERROR: loss_type given not recognized")
 
