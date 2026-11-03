@@ -1,8 +1,8 @@
 output:
-  output_dir: Experiments/outputs/prequant_titok
+  output_dir: Experiments/outputs/prequant_titok_targeted
   init_dir: True
 
-model: 'model:fuyu-8b'
+model: 'model:fuyu-8b' # TODO: replace with model that aligns with tokenizer
 
 attack:
   attack_name: 'attack:prequant_titok'

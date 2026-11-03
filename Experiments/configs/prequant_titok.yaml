@@ -5,14 +5,13 @@ output:
 model: 'model:fuyu-8b'
 
 attack:
-  attack_name: 'attack:prequant_titok'
+  attack_name: 'attack:prequant_titok'  # TODO: replace with model that aligns with tokenizer
   params:
-    eps: 0.016 # correpsonds with 2/255, similar to the paper
+    eps: 0.032 # correpsonds with 4/255, similar to the paper
     alpha: 0.008
     steps: 10
     random_start: True
     image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
-    image_dim: 224 # this may need to be changed
     loss_type: "untargeted"
     target_prompt: "picture of two dogs"
     text_prompt: "Describe the image"
