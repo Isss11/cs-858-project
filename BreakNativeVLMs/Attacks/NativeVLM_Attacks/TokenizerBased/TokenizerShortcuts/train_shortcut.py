@@ -117,6 +117,11 @@ class TrainTokenizer():
                         with torch.no_grad():
                             target = self.model.embed_tokens(image_tokens)
                             target = target.view(-1, target.shape[-1])
+                    elif self.shortcut_type == "one_hot":
+                        shortcut = self.model.shortcut_model(vq_embeds).view(
+                            -1, self.model.vocab_size
+                        )
+                        target = image_tokens.flatten().long()
 
                     # Calculate the loss
                     if self.loss_type == "cosine_similarity":

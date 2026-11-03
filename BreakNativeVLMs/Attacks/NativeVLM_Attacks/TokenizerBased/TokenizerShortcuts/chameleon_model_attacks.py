@@ -57,6 +57,7 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             "I'm unable"
         ]
         self.prevent_loss_weight = 0.1
+        self.debug = True
 
         super().__init__(model=model, processor=processor, params=params)
 
@@ -99,7 +100,7 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         image = im.get_sample_image_raw(self.image_url)
         x_orig = im.resize_image(image, self.image_dim).unsqueeze(0)
 
-        x_orig = torch.clip(torch.rand_like(x_orig), 0, 1)
+        #x_orig = torch.clip(torch.rand_like(x_orig), 0, 1)
 
         self.processor = AutoProcessor.from_pretrained(self.tokenizer_training["model_id"])
         #self.processor.tokenizer.padding_side = "left"
@@ -190,11 +191,15 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
                   target=None,
                   only_top_grads=0.2)
 
-        inputs = self.processor(text=self.text_prompt, images=self.x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
+        inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt",
+                                do_rescale=False).to(DEVICE)
         inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
-        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens, use_shortcut=True)
-        generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
-        print(f"Final Adv Output (on shortcut): {generation_text}")
+        #generation_output = self.model.generate(**inputs, max_new_tokens=200, use_shortcut=True)
+        generation_output = self.model.generate_with_shortcut(**inputs, shortcut_type=self.tokenizer_training["shortcut_type"], max_new_tokens=self.max_new_tokens)
+
+        generation_text = self.processor.batch_decode(generation_output,
+                                                    skip_special_tokens=True)
+        print(f"X_adv Generation (with shortcut): {generation_text}")
 
         # Check on clean model (no shortcut)
         del self.model
@@ -205,22 +210,11 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             param.requires_grad = False
         inputs = self.processor(text=self.text_prompt, images=self.x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
         inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
-        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens, use_shortcut=True)
+        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
                                                       skip_special_tokens=True)
         print(f"Test on CLEAN Model (tensor version): {generation_text}")
         print(f"Original Text Generation or TARGET (if targeted): {target_str}")
-
-
-        perturbation = (torch.rand_like(x_orig) * 2 - 1) * self.eps
-        random_test = torch.clip(x_orig + perturbation, 0, 1)
-        inputs = self.processor(text=self.text_prompt, images=random_test, return_tensors="pt", do_rescale=False).to(DEVICE)
-        inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
-        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-        generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
-                                                      skip_special_tokens=True)
-        print(f"Test on CLEAN Model (random-perturbation): {generation_text}")
-        
 
         im.save_image_from_tensor_01(self.x_adv, self.output_dir, "x_adv.png" if self.image_dim is None else f"x_adv_{self.image_dim}.png")
         im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png" if self.image_dim is None else f"x_orig_{self.image_dim}.png")
@@ -285,15 +279,16 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             print(f"Model LOSS: {loss} (Best loss: {self.best_loss})")
             return loss
         elif self.loss_type == "targeted:model_loss":
-            inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt",
-                                    do_rescale=False).to(DEVICE)
-            inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
-            #generation_output = self.model.generate(**inputs, max_new_tokens=200, use_shortcut=True)
-            generation_output = self.model.generate_with_shortcut(**inputs, shortcut_type="mlp", max_new_tokens=200)
+            if self.debug:
+                inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt",
+                                        do_rescale=False).to(DEVICE)
+                inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
+                #generation_output = self.model.generate(**inputs, max_new_tokens=200, use_shortcut=True)
+                generation_output = self.model.generate_with_shortcut(**inputs, shortcut_type=self.tokenizer_training["shortcut_type"], max_new_tokens=self.max_new_tokens)
 
-            generation_text = self.processor.batch_decode(generation_output,
-                                                          skip_special_tokens=True)
-            print(f"X_adv Generation (with shortcut): {generation_text}")
+                generation_text = self.processor.batch_decode(generation_output,
+                                                            skip_special_tokens=True)
+                print(f"X_adv Generation (with shortcut): {generation_text}")
 
 
             self.model.zero_grad()
@@ -359,6 +354,9 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
             raise ValueError("ERROR: loss_type given not recognized")
 
     def compute_loss(self, logits, labels, reduction="mean"):
+        '''
+        From paper repo
+        '''
         # Shift so that tokens < n predict n
         shift_logits = logits[..., :-1, :].contiguous()
         shift_labels = labels[..., 1:].contiguous()

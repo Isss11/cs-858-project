@@ -19,14 +19,17 @@ class TokenizerShortcutMLP(nn.Module):
     def __init__(self,
                  input_dim: int,
                  output_dim: int,
-                 hidden_dim: int = 1024):
+                 hidden_dim: int = 1024,
+                 apply_softmax: bool = False,
+                 temperature: int = 1):
 
         super().__init__()
 
         self.input_dim = input_dim
         self.output_dim = output_dim
         self.hidden_dim = hidden_dim
-        self.temperature = 6
+        self.temperature = temperature
+        self.apply_softmax = apply_softmax
 
 
         self.mlp = nn.Sequential(
@@ -37,24 +40,27 @@ class TokenizerShortcutMLP(nn.Module):
             nn.Linear(self.hidden_dim, self.output_dim)
         )
 
-    # def _softmax_with_temperature(self, logits):
-    #     """
-    #     Apply the softmax function with temperature on the input logits.
-    #     Parameters:
-    #     - logits (torch.Tensor): The input logits.
-    #     - temperature (float): The temperature parameter to scale the logits.
-    #     Returns:
-    #     - torch.Tensor: The softmax probabilities.
-    #     """
-    #     return torch.nn.functional.softmax(logits / self.temperature, dim=-1)
-    #
-    # def forward(self, x):
-    #     embedding = self.model(x)
-    #     if self.type == "nn" and self.apply_softmax:
-    #         return self._softmax_with_temperature(embedding)
-    #     return embedding
+        print(f"TEMP: {self.temperature}")
+
+    def _softmax_with_temperature(self, logits):
+        """
+        Apply the softmax function with temperature on the input logits.
+        Parameters:
+        - logits (torch.Tensor): The input logits.
+        - temperature (float): The temperature parameter to scale the logits.
+        Returns:
+        - torch.Tensor: The softmax probabilities.
+        """
+        return torch.nn.functional.softmax(logits / self.temperature, dim=-1)
+    
     def forward(self, x):
-        return self.mlp(x)
+        embedding = self.mlp(x)
+        if self.apply_softmax:
+            return self._softmax_with_temperature(embedding)
+        return embedding
+    
+    # def forward(self, x):
+    #     return self.mlp(x)
 
     def to(self, device=None, dtype=None):
         # Move each layer of the model to the specified device
@@ -70,15 +76,66 @@ class TokenizerShortcutMLP(nn.Module):
 
         return self
 
+
+# class TokenizerShortcutOneHot(nn.Module):
+#     def __init__(self,
+#                  input_dim: int,
+#                  output_dim: int,
+#                  temperature: int = 1):
+
+#         super().__init__()
+
+#         self.input_dim = input_dim
+#         self.output_dim = output_dim
+#         self.temperature = 1
+
+#         self.model = nn.Linear(input_dim, output_dim)
+
+#         self.temperature = temperature
+
+#     def _softmax_with_temperature(self, logits):
+#         """
+#         Apply the softmax function with temperature on the input logits.
+#         Parameters:
+#         - logits (torch.Tensor): The input logits.
+#         - temperature (float): The temperature parameter to scale the logits.
+#         Returns:
+#         - torch.Tensor: The softmax probabilities.
+#         """
+#         return torch.nn.functional.softmax(logits / self.temperature, dim=-1)
+    
+#     def forward(self, x):
+#         embedding = self.model(x)
+#         return self._softmax_with_temperature(embedding)
+
+#     def to(self, device=None, dtype=None):
+#         # Move each layer of the model to the specified device
+#         if device is not None:
+#             for param in self.model.parameters():
+#                 param.data = param.data.to(device)
+#             self.device = device
+
+#         # Convert the model's parameters to the specified dtype
+#         if dtype is not None:
+#             for param in self.model.parameters():
+#                 param.data = param.data.to(dtype)
+
+#         return self
     
 class ChameleonModelWrapper(ChameleonModel):
-    def __init__(self, config: ChameleonConfig, shortcut_type: str = "mlp", shortcut_model_path: str | None = None, **kwargs):
+    def __init__(self, config: ChameleonConfig, shortcut_type: str = "mlp", shortcut_model_path: str | None = None,
+                 temperature: int =6, **kwargs):
         super().__init__(config)
         self.shortcut_type = shortcut_type
 
         if self.shortcut_type == "mlp":
             self.shortcut_model = TokenizerShortcutMLP(input_dim=self.vqmodel.quantize.embedding_dim,
                                                        output_dim=config.hidden_size)
+        elif self.shortcut_type == "one_hot":
+            self.shortcut_model = TokenizerShortcutMLP(input_dim=self.vqmodel.quantize.embedding_dim,
+                                                        output_dim=config.vocab_size,
+                                                        apply_softmax=False,
+                                                        temperature=temperature)
         else:
             raise ValueError(f"Unsupported shortcut type: {self.shortcut_type}")
 
@@ -169,6 +226,10 @@ class ChameleonModelWrapper(ChameleonModel):
         if (pixel_values is not None) and use_shortcut: # PROBLEM: in .generate we never get here because pixel_values is None
             if self.shortcut_type == "mlp":
                 shortcut_embedding = self.shortcut_model(mm_encoder_outputs["embedding"])
+            elif self.shortcut_type == "one_hot":
+                shortcut_vocab = self.shortcut_model(mm_encoder_outputs["embedding"])
+                # shortcut_vocab = self.softmax(shortcut_vocab)
+                shortcut_embedding = shortcut_vocab.to(self.embed_tokens.weight.device) @ self.embed_tokens.weight
             else:
                 raise ValueError(f"Unsupported shortcut type: {self.shortcut_type}")
 
@@ -365,6 +426,10 @@ class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration
         
         if shortcut_type == "mlp":
             shortcut_embedding = self.model.shortcut_model(embeds)
+        elif shortcut_type == "one_hot":
+            shortcut_vocab = self.model.shortcut_model(embeds)
+            # shortcut_vocab = self.softmax(shortcut_vocab)
+            shortcut_embedding = shortcut_vocab.to(self.model.embed_tokens.weight.device) @ self.model.embed_tokens.weight
         else:
             raise ValueError(f"Unsupported shortcut type: {shortcut_type}")
         

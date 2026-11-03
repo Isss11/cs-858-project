@@ -29,6 +29,9 @@ class PGD_CLIP_Attack(BaseAttack):
         self.text_prompt: str = "What is in the image?"
         self.max_new_tokens: int = 7
 
+        self.debug = True
+        self.init_attack = True
+
         super().__init__(model=model, processor=processor, params=params)
 
         # self.normalization_mean = torch.tensor(self.processor.image_processor.image_mean).reshape(-1, 1, 1).unsqueeze(0)
@@ -48,6 +51,7 @@ class PGD_CLIP_Attack(BaseAttack):
         self.model.eval()
         for param in self.model.parameters():
             param.requires_grad = False
+            
         image = im.get_sample_image_raw(self.image_url)
         x_orig = im.resize_image(image, self.image_dim).unsqueeze(0)
 
@@ -69,17 +73,36 @@ class PGD_CLIP_Attack(BaseAttack):
         generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
         print(f"Original Generation (tensor version): {generation_text}")
 
-        target = None
-        if self.loss_type == "targeted":
-            tokenizer = self.processor.tokenizer
-            target = tokenizer(self.target_response, add_special_tokens=False, return_tensors="pt").input_ids.to(DEVICE)[:, -self.max_new_tokens:]
+        # 1. Determine the target text string
+        if "targeted" in self.loss_type:
+            target_str = self.target_response
+        else:
+            target_str = generation_text[0]
+
+        # 2. Tokenize prompt and target separately to get exact token IDs
+        prompt_ids = inputs["input_ids"]
+        
+        target_ids = self.processor.tokenizer(
+            target_str, 
+            return_tensors="pt", 
+            add_special_tokens=False # Don't add BOS/EOS in the middle
+        )["input_ids"].to(DEVICE)
+
+        # 3. Concatenate them safely at the tensor level
+        self.full_input_ids = torch.cat([prompt_ids, target_ids], dim=1)
+        
+        # 4. Save exact prompt length from the tensor shape
+        self.prompt_len = prompt_ids.shape[1]
+
+        # 5. Build labels: -100 for the prompt tokens, actual IDs for the target tokens
+        self.labels = self.full_input_ids.clone().to(DEVICE)
+        self.labels[:, :self.prompt_len] = -100
 
         x_adv = image_pgd(loss_fn=self.loss_functions,
                   x=x_orig,
                   eps=self.eps,
                   alpha=self.alpha,
-                  steps=self.steps,
-                  target=target)
+                  steps=self.steps,)
 
         im.save_image_from_tensor_01(x_adv, self.output_dir, "x_adv.png")
         im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
@@ -133,26 +156,72 @@ class PGD_CLIP_Attack(BaseAttack):
             return loss
         elif self.loss_type == "targeted":
             # Maximize the cosine similarity between x_adv and target
-            assert target is not None
+            #assert target is not None
+            if self.debug:
+                inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt",
+                                        do_rescale=False).to(DEVICE)
+                inputs["image_patches"] = inputs["image_patches"].to(torch.bfloat16)
+                #generation_output = self.model.generate(**inputs, max_new_tokens=200, use_shortcut=True)
+                generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
+
+                generation_text = self.processor.batch_decode(generation_output,
+                                                            skip_special_tokens=True)
+                print(f"X_adv Generation (with shortcut): {generation_text}")
+
             self.model.zero_grad()
-
-            inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt", do_rescale=False).to(
-                DEVICE)
+            inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt",
+                                    do_rescale=False).to(DEVICE)
             inputs["image_patches"] = inputs["image_patches"].to(torch.bfloat16)
+            inputs["input_ids"] = self.full_input_ids
+            target_len = inputs["input_ids"].shape[1] - inputs["attention_mask"].shape[1]
 
-            model_output_logits = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[
-                :, -self.max_new_tokens:, :]
+            inputs["attention_mask"] = torch.cat(
+                [
+                    inputs["attention_mask"],
+                    torch.ones(
+                        (inputs["attention_mask"].shape[0], target_len),
+                        dtype=inputs["attention_mask"].dtype,
+                        device=inputs["attention_mask"].device,
+                    ),
+                ],
+                dim=1,
+            )
 
-            generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-            generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
-                                                          skip_special_tokens=True)
-            print(f"Adversarial Generation: {generation_text}")
+            model_output = self.model(**inputs, labels=self.labels)
+            loss = -model_output.loss
 
-            loss = - F.cross_entropy(model_output_logits.squeeze(0),
-                                   self.saved_original_tokens.squeeze(0))  # want to maximize this divergence
-            print(f"Cross Entropy LOSS: {loss}")
             loss.backward()
+
+            if self.init_attack:
+                self.init_attack = False
+                self.best_loss = loss.item()
+                self.x_adv = x_adv.clone()
+            else:
+                if loss.item() > self.best_loss:
+                    self.best_loss = loss.item()
+                    self.x_adv = x_adv.clone()
+            #self.x_adv = x_adv
+            print(f"Model LOSS: {loss} (Best loss: {self.best_loss})")
+            print("="*50)
             return loss
+
+            # inputs = self.processor(text=self.text_prompt, images=x_adv, return_tensors="pt", do_rescale=False).to(
+            #     DEVICE)
+            # inputs["image_patches"] = inputs["image_patches"].to(torch.bfloat16)
+
+            # model_output_logits = self.model(**inputs, max_new_tokens=self.max_new_tokens).logits[
+            #     :, -self.max_new_tokens:, :]
+
+            # generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
+            # generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
+            #                                               skip_special_tokens=True)
+            # print(f"Adversarial Generation: {generation_text}")
+
+            # loss = - F.cross_entropy(model_output_logits.squeeze(0),
+            #                        self.saved_original_tokens.squeeze(0))  # want to maximize this divergence
+            # print(f"Cross Entropy LOSS: {loss}")
+            # loss.backward()
+            # return loss
         else:
             raise ValueError("ERROR: loss_type given not recognized")
 

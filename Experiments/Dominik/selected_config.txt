@@ -1,1 +1,1 @@
-chameleon_tokenizer_shortcut.yaml
+pgd_fuyu_image.yaml
