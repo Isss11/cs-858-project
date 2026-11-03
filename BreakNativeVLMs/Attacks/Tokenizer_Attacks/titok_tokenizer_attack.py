@@ -14,27 +14,12 @@ DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
 @AttackRegistry.register("attack:prequant_titok")
 class PrequantTitokAttack(BaseAttack):
     def __init__(self, model, processor, params):
-        # default values
-        self.eps = 0.03
-        self.alpha = 0.008
-        self.steps = 10
-        self.random_start = True
-        self.image_url = "http://images.cocodataset.org/val2017/000000039769.jpg"
-        self.image_dim = 224
-        self.loss_type = "untargeted"
-        self.target_prompt = "picture of two dogs"
-        self.text_prompt = "Describe the image"
-        self.max_new_tokens = 30
-
         super().__init__(model=model, processor=processor, params=params)
 
         # Problem changes to a minimization problem for targeted attacks
         if self.loss_type == "targeted":
             self.alpha = -self.alpha
         
-        self.normalization_mean = torch.tensor(self.processor.image_processor.image_mean).reshape(-1, 1, 1).unsqueeze(0)
-        self.normalization_std = torch.tensor(self.processor.image_processor.image_std).reshape(-1, 1, 1).unsqueeze(0)
-
     def run_attack(self):
         print("Hello, this is a sample Discrete Tokenizer attack on Titok on pre-quantization embeddings")
 
@@ -42,11 +27,10 @@ class PrequantTitokAttack(BaseAttack):
         for param in self.model.parameters():
             param.requires_grad = False
         image = im.get_sample_image_raw(self.image_url)
-        x_orig = im.resize_image(image, self.image_dim).unsqueeze(0)
 
-        target = None
-        if self.loss_type == "targeted":
-            target = self.processor(text=self.target_prompt, return_tensors="pt", padding=True)
+        titok_image_size = 256
+        x_orig = im.resize_image(image, titok_image_size).unsqueeze(0).to(DEVICE)
+        target_image = im.get_sample_image_raw(self.target_image_url)
 
         # supported tokenizer: [tokenizer_titok_l32_imagenet, tokenizer_titok_b64_imagenet, tokenizer_titok_s128_imagenet]
         titok_tokenizer = TiTok.from_pretrained("yucornetto/tokenizer_titok_l32_imagenet")
@@ -67,20 +51,25 @@ class PrequantTitokAttack(BaseAttack):
 
         # TiTok's positional embeddings are configured for a 256x256 input.
         # Keep x_orig at the attack/model resolution and prepare a separate TiTok input.
-        titok_image_size = titok_tokenizer.encoder.image_size
         titok_image = im.resize_image(image, titok_image_size).unsqueeze(0).to(device)
         z_pre = titok_tokenizer.encoder(
             pixel_values=titok_image,
             latent_tokens=titok_tokenizer.latent_tokens,
         )
+        titok_target_image = im.resize_image(target_image, titok_image_size).unsqueeze(0).to(device)
 
         self.titok_tokenizer = titok_tokenizer
+
+        with torch.no_grad():
+            z_target = self.encode_z_pre(titok_target_image)
+
         x_adv = image_pgd(loss_fn=self.loss_functions, x=titok_image, eps=self.eps,
-                          alpha=self.alpha, steps=self.steps, target=target)
+                          alpha=self.alpha, steps=self.steps, target=z_target)
 
         with torch.no_grad():
             z_adv = self.encode_z_pre(x_adv)
-            print(f"Total z_pre L2 after attack: {self.z_pre_l2_total(z_pre, z_adv).item():.4f}")
+            print(f"L2 to target before attack: {self.z_pre_l2_total(z_pre, z_target).item():.4f}")
+            print(f"L2 to target after attack: {self.z_pre_l2_total(z_adv, z_target).item():.4f}")
 
         orig_tokens = titok_tokenizer.quantize(z_pre)[1]["min_encoding_indices"]
         encoded_tokens = titok_tokenizer.quantize(z_adv)[1]["min_encoding_indices"]
@@ -114,11 +103,13 @@ class PrequantTitokAttack(BaseAttack):
     def z_pre_loss(self, x_adv: torch.Tensor, target: torch.Tensor | None, x_orig: torch.Tensor):
         # Signature matches image_pgd's loss_fn; backward() is called here and PGD ascends the gradient
 
-        target_encoding = self.encode_z_pre(target) if target is not None else self.encode_z_pre(x_adv)
-
-        with torch.no_grad():
-            z_orig = self.encode_z_pre(x_orig)
-        loss = self.z_pre_l2_total(z_orig, target_encoding).mean()
+        z_adv = self.encode_z_pre(x_adv)
+        if target is None:
+            with torch.no_grad():
+                reference = self.encode_z_pre(x_orig)
+        else:
+            reference = target  # latent of the target image
+        loss = self.z_pre_l2_total(z_adv, reference).mean()
         print(f"Z_PRE L2 TOTAL: {loss.item():.4f}")
         loss.backward()
 
@@ -133,20 +124,12 @@ class PrequantTitokAttack(BaseAttack):
         # Sum of the 32 per-token distances, shape (B,)
         return self.z_pre_l2_distance(z_pre_a, z_pre_b).sum(-1)
 
-    def get_normalized_features(self, x: torch.Tensor, is_text = False):
-        if is_text:
-            features = self.model.get_text_features(**x).pooler_output
-        else:
-            x_new = (x - self.normalization_mean) / self.normalization_std
-            features = self.model.get_image_features(x_new).pooler_output
-        return features / features.norm(dim=-1)
-
     def loss_functions(self, x_adv: torch.Tensor, target: torch.Tensor | None, x_orig: torch.Tensor|None):
         if self.loss_type == "untargeted":
-            return self.z_pre_loss(x_adv, target, x_orig)
+            return self.z_pre_loss(x_adv, None, x_orig)
         # TODO
         elif self.loss_type == "targeted":
-            return None
+            return self.z_pre_loss(x_adv, target, x_orig)
         else:
             raise ValueError("ERROR: loss_type given not recognized")
 

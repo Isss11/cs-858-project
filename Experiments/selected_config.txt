@@ -1,1 +1,1 @@
-prequant_titok.yaml
+prequant_titok_targeted.yaml

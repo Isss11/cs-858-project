@@ -1,7 +1,7 @@
 import torch
 
 def image_pgd(loss_fn, x: torch.Tensor, eps: float,
-              alpha: float, steps: int, target = None):
+              alpha: float, steps: int, target: torch.Tensor | None = None):
     """ Standard PGD algorithm (gradient ascent) on images where the expected inputs are [0,1].
     If your image does not follow the [0,1] ranges, please resize before calling
     this function.
