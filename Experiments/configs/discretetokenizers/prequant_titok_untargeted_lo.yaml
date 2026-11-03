@@ -1,5 +1,5 @@
 output:
-  output_dir: Experiments/outputs/prequant_titok
+  output_dir: Experiments/outputs/prequant_titok_untargeted_lo
   init_dir: True
 
 model: 'model:fuyu-8b'

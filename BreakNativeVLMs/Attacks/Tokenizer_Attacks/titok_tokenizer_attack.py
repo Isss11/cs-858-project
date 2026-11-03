@@ -38,25 +38,25 @@ class PrequantTitokAttack(BaseAttack):
             self.target_image_url = None
 
         # supported tokenizer: [tokenizer_titok_l32_imagenet, tokenizer_titok_b64_imagenet, tokenizer_titok_s128_imagenet]
-        titok_tokenizer = TiTok.from_pretrained("yucornetto/tokenizer_titok_l32_imagenet")
-        titok_tokenizer.eval()
-        titok_tokenizer.requires_grad_(False)
+        self.titok_tokenizer = TiTok.from_pretrained("yucornetto/tokenizer_titok_l32_imagenet")
+        self.titok_tokenizer.eval()
+        self.titok_tokenizer.requires_grad_(False)
 
         # supported generator: [generator_titok_l32_imagenet, generator_titok_b64_imagenet, generator_titok_s128_imagenet]
-        titok_generator = ImageBert.from_pretrained("yucornetto/generator_titok_l32_imagenet")
-        titok_generator.eval()
-        titok_generator.requires_grad_(False)
+        self.titok_generator = ImageBert.from_pretrained("yucornetto/generator_titok_l32_imagenet")
+        self.titok_generator.eval()
+        self.titok_generator.requires_grad_(False)
 
         device = DEVICE
-        titok_tokenizer = titok_tokenizer.to(device)
-        titok_generator = titok_generator.to(device)
+        self.titok_tokenizer = self.titok_tokenizer.to(device)
+        self.titok_generator = self.titok_generator.to(device)
 
         # TiTok's positional embeddings are configured for a 256x256 input.
         # Keep x_orig at the attack/model resolution and prepare a separate TiTok input.
         titok_image = im.resize_image(image, titok_image_size).unsqueeze(0).to(device)
-        z_pre = titok_tokenizer.encoder(
+        z_pre = self.titok_tokenizer.encoder(
             pixel_values=titok_image,
-            latent_tokens=titok_tokenizer.latent_tokens,
+            latent_tokens=self.titok_tokenizer.latent_tokens,
         )
 
         if self.loss_type == "targeted":
@@ -67,7 +67,7 @@ class PrequantTitokAttack(BaseAttack):
         else:
             z_target = None
 
-        self.titok_tokenizer = titok_tokenizer
+        
 
         x_adv = image_pgd(loss_fn=self.loss_functions, x=titok_image, eps=self.eps,
                           alpha=self.alpha, steps=self.steps, target=z_target)
@@ -82,13 +82,13 @@ class PrequantTitokAttack(BaseAttack):
                 z_adv = self.encode_z_pre(x_adv)
                 print(f"L2 to original after attack: {self.z_pre_l2_total(z_adv, z_pre).item():.4f}") # only need to print one loss value for untargeted attacks
 
-        orig_tokens = titok_tokenizer.quantize(z_pre)[1]["min_encoding_indices"]
-        encoded_tokens = titok_tokenizer.quantize(z_adv)[1]["min_encoding_indices"]
+        orig_tokens = self.titok_tokenizer.quantize(z_pre)[1]["min_encoding_indices"]
+        encoded_tokens = self.titok_tokenizer.quantize(z_adv)[1]["min_encoding_indices"]
         print(f"Tokens changed: {(orig_tokens != encoded_tokens).sum().item()} / {encoded_tokens.numel()}")
-        reconstructed_image = titok_tokenizer.decode_tokens(encoded_tokens)
+        reconstructed_image = self.titok_tokenizer.decode_tokens(encoded_tokens)
 
         with torch.no_grad():
-            clean_reconstruction = titok_tokenizer.decode_tokens(orig_tokens)
+            clean_reconstruction = self.titok_tokenizer.decode_tokens(orig_tokens)
         self.describe_image(titok_image, "Original Generation (straight image)")
         self.describe_image(clean_reconstruction, "Original Generation (TiTok reconstruction)")
         self.describe_image(reconstructed_image, "Adversarial Generation (TiTok reconstruction)")

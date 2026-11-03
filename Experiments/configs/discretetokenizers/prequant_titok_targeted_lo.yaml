@@ -1,5 +1,5 @@
 output:
-  output_dir: Experiments/outputs/prequant_titok_targeted
+  output_dir: Experiments/outputs/prequant_titok_targeted_lo
   init_dir: True
 
 model: 'model:fuyu-8b' # TODO: replace with model that aligns with tokenizer
