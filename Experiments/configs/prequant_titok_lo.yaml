@@ -1,0 +1,18 @@
+output:
+  output_dir: Experiments/outputs/prequant_titok
+  init_dir: True
+
+model: 'model:fuyu-8b'
+
+attack:
+  attack_name: 'attack:prequant_titok'  # TODO: replace with model that aligns with tokenizer
+  params:
+    eps: 0.016 # corresponds with 2/255, similar to the paper
+    alpha: 0.008
+    steps: 50
+    random_start: True
+    image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
+    loss_type: "untargeted"
+    target_prompt: "picture of two dogs"
+    text_prompt: "Describe the image"
+    max_new_tokens: 30

@@ -9,7 +9,7 @@ attack:
   params:
     eps: 0.032 # corresponds with 4/255, similar to the paper
     alpha: 0.03
-    steps: 250
+    steps: 50
     random_start: True
     image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
     loss_type: "targeted"
