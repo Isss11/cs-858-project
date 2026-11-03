@@ -89,14 +89,18 @@ class PrequantTitokAttack(BaseAttack):
 
         with torch.no_grad():
             clean_reconstruction = self.titok_tokenizer.decode_tokens(orig_tokens)
+
+        # This is for describing the original and pertubed images, but recall that this attack is only effecting the discrete tokenizer
         self.describe_image(titok_image, "Original Generation (straight image)")
         self.describe_image(clean_reconstruction, "Original Generation (TiTok reconstruction)")
         self.describe_image(reconstructed_image, "Adversarial Generation (TiTok reconstruction)")
+
         reconstructed_image = torch.clamp(reconstructed_image, 0.0, 1.0)
         reconstructed_image = (reconstructed_image * 255.0).permute(0, 2, 3, 1).to("cpu", dtype=torch.uint8).numpy()[0]
         reconstructed_image = Image.fromarray(reconstructed_image)
 
         im.save_image_from_tensor_01(ToTensor()(reconstructed_image), self.output_dir, "x_adv.png")
+        im.save_image_from_tensor_01(clean_reconstruction.clamp(0.0, 1.0), self.output_dir, "x_orig_recon.png")
         im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
 
     @torch.no_grad()
@@ -121,7 +125,7 @@ class PrequantTitokAttack(BaseAttack):
         else:
             reference = target  # latent of the target image
         loss = self.z_pre_l2_total(z_adv, reference).mean()
-        print(f"Z_PRE L2 TOTAL: {loss.item():.4f}")
+        print(f"Pre-quantization Embedding Loss (L2 Distance): {loss.item():.4f}")
         loss.backward()
 
         return loss

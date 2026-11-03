@@ -20,6 +20,7 @@ def image_pgd(loss_fn, x: torch.Tensor, eps: float,
         print(f"Step {step}/{steps}")
         perturbation = perturbation.requires_grad_()
         loss_fn(x + perturbation, target, x)
+
         with torch.no_grad():
             grad = perturbation.grad.data
             grad_sign = grad.sign()
