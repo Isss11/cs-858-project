@@ -10,39 +10,30 @@ dependencies = [
     "einops>=0.8.2",
     "gdown>=6.4.2",
     "huggingface-hub>=1.33.0",
-    "iopath>=0.1.10",
     "matplotlib>=3.11.2",
     "numpy>=2.5.3",
     "omegaconf>=2.4.0",
     "open-clip-torch>=3.3.0",
-    "opencv-python>=4.10",
     "pandas>=3.0.6",
     "peft>=0.21.2",
     "pillow>=12.3.0",
-    "protobuf>=4.25",
-    "pyyaml>=6.0",
     "safetensors>=0.8.0",
-    "scikit-image>=0.24",
     "scipy>=1.18.1",
-    "sentencepiece>=0.2",
     "timm>=1.0.30",
-    "torch==2.6.0",
+    "torch>=2.14.1",
     "torch-fidelity>=0.4.0",
     "torchattacks>=3.5.1",
     "torchinfo>=1.8.0",
-    "torchvision==0.21.0",
-    "tqdm>=4.66",
-    "transformers>=4.45.0,<6",
+    "transformers>=4.45.0",
     "wandb>=0.31.0",
     "webdataset>=1.0.2",
+    # Additional runtime dependencies for the vendored MiniGPT-4.
+    "iopath>=0.1.10",
+    "opencv-python>=4.10",
+    "protobuf>=4.25",
+    "pyyaml>=6.0",
+    "scikit-image>=0.24",
+    "sentencepiece>=0.2",
+    "torchvision>=0.21",
+    "tqdm>=4.66",
 ]
-
-# CUDA 12.4 matches the shared A6000 server's driver. Keep these paired.
-[tool.uv.sources]
-torch = [{ index = "pytorch-cu124", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }]
-torchvision = [{ index = "pytorch-cu124", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }]
-
-[[tool.uv.index]]
-name = "pytorch-cu124"
-url = "https://download.pytorch.org/whl/cu124"
-explicit = true

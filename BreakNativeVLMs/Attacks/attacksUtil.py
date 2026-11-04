@@ -1,14 +1,14 @@
 import torch
 
 def image_pgd(loss_fn, x: torch.Tensor, eps: float,
-              alpha: float, steps: int, target = None):
-    """ Standard PGD algorithm on images where the expected inputs are [0,1].
+              alpha: float, steps: int, target: torch.Tensor | None = None):
+    """ Standard PGD algorithm (gradient ascent) on images where the expected inputs are [0,1].
     If your image does not follow the [0,1] ranges, please resize before calling
     this function.
 
     The loss function needs to be implemented yourself, and it only
     takes the adversarial image x, the target and the original input,
-    so design your functions accordingly    
+    so design your functions accordingly.
     """
 
     # Random start inside the L-infinity epsilon ball, keeping pixels in [0, 1].
@@ -20,6 +20,7 @@ def image_pgd(loss_fn, x: torch.Tensor, eps: float,
         print(f"Step {step}/{steps}")
         perturbation = perturbation.requires_grad_()
         loss_fn(x + perturbation, target, x)
+
         with torch.no_grad():
             grad = perturbation.grad.data
             grad_sign = grad.sign()
