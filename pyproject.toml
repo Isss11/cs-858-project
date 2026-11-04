@@ -6,25 +6,43 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "accelerate>=1.15.0",
+    "diffusers>=0.42.0",
     "einops>=0.8.2",
+    "gdown>=6.4.2",
     "huggingface-hub>=1.33.0",
+    "iopath>=0.1.10",
     "matplotlib>=3.11.2",
     "numpy>=2.5.3",
+    "omegaconf>=2.4.0",
+    "open-clip-torch>=3.3.0",
+    "opencv-python>=4.10",
     "pandas>=3.0.6",
     "peft>=0.21.2",
     "pillow>=12.3.0",
-    "safetensors>=0.8.0",
-    "torchattacks>=3.5.1",
-    "transformers>=4.45.0,<6",
-    "torch>=2.6",
-    "torchvision>=0.21",
-    "timm>=1.0",
-    "omegaconf>=2.3",
-    "iopath>=0.1.10",
-    "webdataset>=0.2.86",
-    "opencv-python>=4.10",
-    "scikit-image>=0.24",
-    "sentencepiece>=0.2",
+    "protobuf>=4.25",
     "pyyaml>=6.0",
+    "safetensors>=0.8.0",
+    "scikit-image>=0.24",
+    "scipy>=1.18.1",
+    "sentencepiece>=0.2",
+    "timm>=1.0.30",
+    "torch==2.6.0",
+    "torch-fidelity>=0.4.0",
+    "torchattacks>=3.5.1",
+    "torchinfo>=1.8.0",
+    "torchvision==0.21.0",
     "tqdm>=4.66",
+    "transformers>=4.45.0,<6",
+    "wandb>=0.31.0",
+    "webdataset>=1.0.2",
 ]
+
+# CUDA 12.4 matches the shared A6000 server's driver. Keep these paired.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu124", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }]
+torchvision = [{ index = "pytorch-cu124", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true
