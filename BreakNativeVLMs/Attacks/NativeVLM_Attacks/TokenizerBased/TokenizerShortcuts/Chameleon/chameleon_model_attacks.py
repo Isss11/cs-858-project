@@ -9,7 +9,7 @@ from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 from BreakNativeVLMs.Attacks.attacksUtil import image_pgd
 from transformers import AutoProcessor, ChameleonForConditionalGeneration, ChameleonModel
 
-from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.chameleon_wrapper_class import ChameleonModelWrapper, ChameleonForConditionalGenerationWrapper
+from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.Chameleon.chameleon_wrapper_class import ChameleonModelWrapper, ChameleonForConditionalGenerationWrapper
 from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.train_shortcut import TrainTokenizer
 DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
 

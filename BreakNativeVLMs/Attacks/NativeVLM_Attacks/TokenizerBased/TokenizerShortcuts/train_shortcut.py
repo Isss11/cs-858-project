@@ -1,6 +1,10 @@
 
+import gc
+from pyexpat import model
+
 from transformers import AutoProcessor, AutoModelForMultimodalLM
-from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.chameleon_wrapper_class import ChameleonModelWrapper
+from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.Chameleon.chameleon_wrapper_class import ChameleonModelWrapper
+from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.Emu3.emu3_wrapper_class import Emu3ModelWrapper
 from pathlib import Path
 import torch
 from torch import nn
@@ -43,6 +47,11 @@ class TrainTokenizer():
             self.model = ChameleonModelWrapper.from_pretrained(self.model_id,
                                                                shortcut_type=self.shortcut_type).to("cuda" if torch.cuda.is_available() else "cpu")
             self.processor = AutoProcessor.from_pretrained(self.model_id)
+        elif self.model_id == "BAAI/Emu3-Chat-hf":
+            self.model = Emu3ModelWrapper.from_pretrained(self.model_id,
+                                                          torch_dtype=torch.bfloat16,  # Force bfloat16 to cut VRAM footprint in half
+                                                            device_map="auto" ).to("cuda" if torch.cuda.is_available() else "cpu")
+            self.processor = AutoProcessor.from_pretrained(self.model_id)
         else:
             raise ValueError(f"Unsupported model_id: {self.model_id}")
 
@@ -65,8 +74,26 @@ class TrainTokenizer():
         # Load the model 
         self.load_model()
 
-        del self.model.layers
+        print(f"Before clearing: {torch.cuda.memory_allocated() / 1024**3:.2f} GB allocated")
+        print(f"Before clearing (cached): {torch.cuda.memory_reserved() / 1024**3:.2f} GB reserved")
+
+        if hasattr(self.model, "layers"):
+            del self.model.layers
+        if hasattr(self.model, "text_model"):
+            del self.model.text_model
+        # if hasattr(self.model, "vocabulary_mapping"):
+        #     del self.model.vocabulary_mapping
+
+        # 2. Force Python and PyTorch to release the memory
+        gc.collect()
         torch.cuda.empty_cache()
+        torch.cuda.ipc_collect()
+
+        print(f"After clearing: {torch.cuda.memory_allocated() / 1024**3:.2f} GB allocated")
+        print(f"After clearing (cached): {torch.cuda.memory_reserved() / 1024**3:.2f} GB reserved")
+
+        # del self.model.layers
+        # torch.cuda.empty_cache()
 
         if self.check_model_exists(output_dir):
             if not train_anyway:
@@ -101,15 +128,27 @@ class TrainTokenizer():
                     batch = data["train"][
                         i : min(i + self.batch_size, len(data["train"]))
                     ]
-                    # Convert the images to tensors and move them to the device
-                    pixel_values = self.processor.image_processor(
-                        images=batch["image"], return_tensors="pt"
-                    )["pixel_values"].to(self.model.device, self.model.dtype)
 
-                    with torch.no_grad():
-                        vq_embeds, image_tokens = self.model.get_image_tokens(
-                            pixel_values
-                        )
+                    if self.model_id == "BAAI/Emu3-Chat-hf":
+                        inputs = self.processor.image_processor(images=batch["image"], return_tensors="pt").to(self.model.device, self.model.dtype)
+                        pixel_values = inputs["pixel_values"]
+                        image_sizes = inputs["image_sizes"]
+                        with torch.no_grad():
+                            vq_embeds, image_tokens = self.model.get_image_tokens(
+                                pixel_values,
+                                image_sizes=image_sizes
+                            )
+
+                    else:
+                    # Convert the images to tensors and move them to the device
+                        pixel_values = self.processor.image_processor(
+                            images=batch["image"], return_tensors="pt"
+                        )["pixel_values"].to(self.model.device, self.model.dtype)
+
+                        with torch.no_grad():
+                            vq_embeds, image_tokens = self.model.get_image_tokens(
+                                pixel_values
+                            )
 
                     if self.shortcut_type == "mlp":
                         shortcut = self.model.shortcut_model(vq_embeds)

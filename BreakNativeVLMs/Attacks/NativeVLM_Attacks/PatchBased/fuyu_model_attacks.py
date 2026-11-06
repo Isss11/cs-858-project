@@ -102,7 +102,8 @@ class PGD_CLIP_Attack(BaseAttack):
                   x=x_orig,
                   eps=self.eps,
                   alpha=self.alpha,
-                  steps=self.steps,)
+                  steps=self.steps,
+                  only_top_grads=0.2,)
 
         im.save_image_from_tensor_01(x_adv, self.output_dir, "x_adv.png")
         im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")

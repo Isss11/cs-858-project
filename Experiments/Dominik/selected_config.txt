@@ -1,1 +1,1 @@
-pgd_fuyu_image.yaml
+pgd_janus_image.yaml
