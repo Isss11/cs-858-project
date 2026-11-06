@@ -32,3 +32,13 @@ Run a project file with:
 ```sh
 uv run <path-to-file>
 ```
+
+### Set-up Hugging Face
+
+In order to access datasets programtically, you will need to create a Hugging Face account.
+It is best to associate it with your University of Waterloo email, in case our university has given us any benefits.
+After setting up this account, please login via the terminal with the following command:
+
+```
+hf auth login
+```
