@@ -46,7 +46,17 @@ def run(config: dict):
     if MODEL_KEY not in config:
         raise_missing_config(MODEL_KEY)
 
-    model, processor = ModelRegistry.get_model(config[MODEL_KEY])()
+    model_config = config[MODEL_KEY]
+    if isinstance(model_config, str):
+        model_name = model_config
+        model_params = {}
+    else:
+        if "model_name" not in model_config:
+            raise_missing_params(["model_name"], MODEL_KEY)
+        model_name = model_config["model_name"]
+        model_params = model_config.get(PARAMS_KEY, {})
+
+    model, processor = ModelRegistry.get_model(model_name)(**model_params)
 
     # Perform attack
     if ATTACK_KEY not in config:

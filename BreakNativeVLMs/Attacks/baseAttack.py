@@ -16,7 +16,7 @@ class BaseAttack(ABC):
         self.__dict__.update(params)
 
     @abstractmethod
-    def run_attack():
+    def run_attack(self):
         pass
 
     

@@ -22,3 +22,4 @@ def load_llava_7b():
     processor = AutoProcessor.from_pretrained(model_id)
     model = LlavaForConditionalGeneration.from_pretrained(model_id).to(DEVICE)
     return model, processor
+

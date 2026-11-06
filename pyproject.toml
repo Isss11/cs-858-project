@@ -27,4 +27,13 @@ dependencies = [
     "transformers>=4.45.0",
     "wandb>=0.31.0",
     "webdataset>=1.0.2",
+    # Additional runtime dependencies for the vendored MiniGPT-4.
+    "iopath>=0.1.10",
+    "opencv-python>=4.10",
+    "protobuf>=4.25",
+    "pyyaml>=6.0",
+    "scikit-image>=0.24",
+    "sentencepiece>=0.2",
+    "torchvision>=0.21",
+    "tqdm>=4.66",
 ]
