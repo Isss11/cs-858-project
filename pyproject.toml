@@ -16,5 +16,5 @@ dependencies = [
     "safetensors>=0.8.0",
     "torchattacks>=3.5.1",
     "torchvision>=0.29.1",
-    "transformers==5.18",
+    "transformers>=4.45.0",
 ]
