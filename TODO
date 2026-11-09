@@ -1,0 +1,6 @@
+LLM as Judge
+- I should reference the existing transferabililty attacks judge and make appropriate revisions, if needed.
+
+I think I will  need at least one of these
+- Implement Cidar score example, if needed
+- Implement VQA score example, if needed
