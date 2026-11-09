@@ -1,4 +1,3 @@
-import torchattacks
 import numpy as np
 
 from BreakNativeVLMs.Attacks.baseAttack import BaseAttack

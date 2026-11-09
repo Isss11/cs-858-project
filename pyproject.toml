@@ -23,7 +23,6 @@ dependencies = [
     "timm>=1.0.30",
     "torch>=2.14.1",
     "torch-fidelity>=0.4.0",
-    "torchattacks>=3.5.1",
     "torchinfo>=1.8.0",
     "transformers>=4.45.0",
     "wandb>=0.31.0",
@@ -37,4 +36,5 @@ dependencies = [
     "sentencepiece>=0.2",
     "torchvision>=0.21",
     "tqdm>=4.66",
+    "google-genai>=3.0.0",
 ]
