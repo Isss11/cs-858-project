@@ -70,7 +70,7 @@ def run(config: dict):
 
     attack.output_dir = output_dir
 
-    attack.run_attack()
+    return attack.run_attack()
 
 
 

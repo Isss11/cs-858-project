@@ -9,7 +9,7 @@ attack:
   params:
     eps: 0.03
     alpha: 0.008
-    steps: 50
+    steps: 20
     random_start: True
     image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
     image_dim: null
