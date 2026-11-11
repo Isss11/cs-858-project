@@ -34,7 +34,7 @@ class PGD_CLIP_Attack(BaseAttack):
         # self.normalization_mean = torch.tensor(self.processor.image_processor.image_mean).reshape(-1, 1, 1).unsqueeze(0)
         # self.normalization_std = torch.tensor(self.processor.image_processor.image_std).reshape(-1, 1, 1).unsqueeze(0)
 
-    def run_attack(self) -> None:
+    def run_attack(self) -> str:
         '''
         inputs = processor(text=text_prompt, images=image, return_tensors="pt").to("cuda:0")
 
@@ -42,6 +42,8 @@ class PGD_CLIP_Attack(BaseAttack):
         generation_output = model.generate(**inputs, max_new_tokens=7)
         generation_text = processor.batch_decode(generation_output[:, -7:], skip_special_tokens=True)
         assert generation_text == ['A blue bus parked on the side of a road.']
+
+        Returns a description of the adversarial response (i.e. description of the pertubed image).
         '''
         print("Hello, this is a sample attack on Fuyu with PGD")
 
@@ -83,6 +85,8 @@ class PGD_CLIP_Attack(BaseAttack):
 
         im.save_image_from_tensor_01(x_adv, self.output_dir, "x_adv.png")
         im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
+
+        return generation_text
 
 
     def loss_functions(

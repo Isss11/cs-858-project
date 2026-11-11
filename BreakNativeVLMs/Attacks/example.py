@@ -1,8 +1,4 @@
-import torchattacks
-import numpy as np
-
 from BreakNativeVLMs.Attacks.baseAttack import BaseAttack
-
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 
 @AttackRegistry.register("attack:example")
