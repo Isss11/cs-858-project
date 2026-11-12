@@ -1,76 +1,80 @@
-import sys
-import shutil
+"""Run registered attacks on dataset samples and predict adversarial responses."""
+
+import json
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
-from BreakNativeVLMs.Registers.modelRegistry import ModelRegistry
+import torch
+
+from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
+from BreakNativeVLMs.Registers.modelRegistry import ModelAdapterRegistry
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
+from Datasets.Dataset import Dataset
 
-OUTPUT_KEY = 'output'
-MODEL_KEY = 'model'
-ATTACK_KEY = 'attack'
-PARAMS_KEY = 'params'
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
-def initialize_directory(path: Path) -> None:
-    """Create the output folder at path if it
-    does not exist, or empty it if it exists."""
-    if path.exists():
-        for name in path.iterdir():
-            if name.is_file() or name.is_symlink():
-                name.unlink()
-            elif name.is_dir():
-                shutil.rmtree(name)
-    else:
-        path.mkdir(exist_ok=True, parents=True)
+def run(config: dict) -> list[dict]:
+    experiment = config.get("experiment", {})
+    output_config = experiment.get("output", config.get("output", {}))
+    output_root = Path(output_config["output_dir"]).expanduser()
+    if not output_root.is_absolute():
+        output_root = PROJECT_ROOT / output_root
 
+    dataset_config = config["dataset"]
+    split = dataset_config.get("params", {}).get("split", "train")
+    Dataset.valid_split(split)
+    dataset = Dataset(dataset_config["dataset_name"])
 
-def raise_missing_config(name: str):
-    raise ValueError(f"There is no '{name}' in config.")
+    attack_config = config["attack"]
+    attack_params = attack_config.get("params", {})
+    attack = AttackRegistry.get_attack(attack_config["attack_name"])(config=attack_params)
 
+    # Retain the pilot's max_new_tokens location; explicit generation settings win.
+    generation_config = {}
+    if "max_new_tokens" in attack_params:
+        generation_config["max_new_tokens"] = attack_params["max_new_tokens"]
+    generation_config.update(config.get("evaluation", {}).get("generation", {}))
+    if "max_new_tokens" not in generation_config:
+        raise ValueError("Set evaluation.generation.max_new_tokens or attack.params.max_new_tokens.")
 
-def raise_missing_params(params: list[str], config: str):
-    raise ValueError(f"Missing {params} in '{config}'")
+    model_config = config["model"]
+    model_params = model_config.get("params", {})
+    adapter = ModelAdapterRegistry.get_adapter(model_config["model_name"])(config=model_params)
+    adapter.load_model(model_params)
 
-
-def run(config: dict):
-
-    # Outputs
-    if OUTPUT_KEY not in config:
-        raise_missing_config("output")
-    output_dir = Path(config[OUTPUT_KEY]["output_dir"])
-    if "init_dir" in config[OUTPUT_KEY]:
-        if config[OUTPUT_KEY]["init_dir"]:
-            initialize_directory(output_dir)
-
-    # Loading models
-    if MODEL_KEY not in config:
-        raise_missing_config(MODEL_KEY)
-
-    model_config = config[MODEL_KEY]
-    if isinstance(model_config, str):
-        model_name = model_config
-        model_params = {}
-    else:
-        if "model_name" not in model_config:
-            raise_missing_params(["model_name"], MODEL_KEY)
-        model_name = model_config["model_name"]
-        model_params = model_config.get(PARAMS_KEY, {})
-
-    model, processor = ModelRegistry.get_model(model_name)(**model_params)
-
-    # Perform attack
-    if ATTACK_KEY not in config:
-        raise_missing_config(ATTACK_KEY)
-
-    attack = AttackRegistry.get_attack(config[ATTACK_KEY]["attack_name"])(
-        model=model,
-        processor=processor,
-        params=config[ATTACK_KEY][PARAMS_KEY]
-    )
-
+    run_name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "_" + uuid4().hex[:8]
+    output_dir = output_root / run_name
+    output_dir.mkdir(parents=True, exist_ok=False)
     attack.output_dir = output_dir
+    verbose = experiment.get("verbose", False)
+    if verbose:
+        print(f"Output directory: {output_dir}")
 
-    return attack.run_attack()
+    records = []
+    for index, sample in enumerate(dataset.iter_samples(split)):
+        with torch.enable_grad():
+            result = attack.craft_adv(sample, adapter, generation_config)
+        with torch.no_grad():
+            prediction = adapter.predict(sample, result.adversarial, generation_config)
 
+        record = {
+            "id": sample.id,
+            "prompt": sample.prompt,
+            "target": sample.target,
+            "prediction": prediction,
+            "metadata": result.metadata,
+        }
+        if experiment.get("save_adversarial", False):
+            filename = f"{index:06d}_adversarial.png"
+            save_image_from_tensor_01(result.adversarial, output_dir, filename)
+            record["adversarial_image"] = filename
+        if experiment.get("save_generation", False):
+            with (output_dir / "predictions.jsonl").open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+        if verbose:
+            print(f"{sample.id}: {prediction}")
+        records.append(record)
 
-
+    return records

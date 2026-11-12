@@ -1,5 +1,6 @@
-"""Run the experiment selected in selected_config.txt."""
+"""Run a selected experiment with the craft_adv adapter workflow."""
 
+import argparse
 import sys
 from importlib import import_module
 from pathlib import Path
@@ -11,30 +12,36 @@ PROJECT_ROOT = EXPERIMENTS_DIR.parent
 CONFIG_DIR = EXPERIMENTS_DIR / "configs"
 CONFIG_SELECTION_FILE = EXPERIMENTS_DIR / "SELECTED_CONFIG"
 
-# Import attack/model modules to execute their registry decorators.
-PLUGIN_MODULES = (
-    "BreakNativeVLMs.Models.load_CLIP_encoders",
-    "BreakNativeVLMs.Models.load_models",
-    "BreakNativeVLMs.Models.load_adapter_models",
-    "BreakNativeVLMs.Attacks.example",
-    "BreakNativeVLMs.Attacks.CLIP_Attacks.clip_encoder_attack",
-    "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.fuyu_model_attacks",
-    "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.llava_adapter_attacks",
-)
+MODEL_MODULES = {
+    "model:fuyu-8b": "BreakNativeVLMs.Models.load_models",
+}
+ATTACK_MODULES = {
+    "attack:pgd_fuyu_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.fuyu_model_attacks",
+}
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", help="YAML path or filename under Experiments/configs")
+    args = parser.parse_args()
     sys.path.insert(0, str(PROJECT_ROOT))
-    for module_name in PLUGIN_MODULES:
-        import_module(module_name)
 
-    config_name = CONFIG_SELECTION_FILE.read_text(encoding="utf-8").strip()
-    config_path = CONFIG_DIR / config_name
+    config_name = args.config or CONFIG_SELECTION_FILE.read_text(encoding="utf-8").strip()
+    config_path = Path(config_name).expanduser()
+    if not config_path.is_file():
+        config_path = CONFIG_DIR / config_path
     if not config_path.is_file():
         raise FileNotFoundError(f"Experiment config not found: {config_path}")
-
     with config_path.open(encoding="utf-8") as config_file:
         config = yaml.safe_load(config_file)
+
+    for name, modules in (
+        (config["model"]["model_name"], MODEL_MODULES),
+        (config["attack"]["attack_name"], ATTACK_MODULES),
+    ):
+        if name not in modules:
+            raise ValueError(f"No plugin module configured for {name!r}.")
+        import_module(modules[name])
 
     from BreakNativeVLMs.Driver.driver import run
 
