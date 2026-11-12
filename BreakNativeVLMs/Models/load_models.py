@@ -33,7 +33,9 @@ class FuyuAdapter(ModelAdapter):
             return []
         inputs = self.inputs([sample.prompt for sample in samples], images)
         tokens = self.model.generate(**inputs, **generation_config)
-        tokens = tokens[:, -generation_config["max_new_tokens"]:]
+        if hasattr(tokens, "sequences"):
+            tokens = tokens.sequences
+        tokens = tokens[:, inputs["input_ids"].shape[1]:]
         return self.processor.batch_decode(tokens, skip_special_tokens=True)
 
 
