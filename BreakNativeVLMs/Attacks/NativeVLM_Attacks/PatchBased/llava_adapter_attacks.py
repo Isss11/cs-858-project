@@ -1,7 +1,5 @@
 import torch
 import torch.nn.functional as F
-from peft import PeftModel
-from transformers import BatchFeature, LlavaProcessor
 
 import BreakNativeVLMs.Images.getImage as im
 from BreakNativeVLMs.Attacks.attacksUtil import image_pgd
@@ -82,6 +80,8 @@ class PGD_LlavaAdapter_Attack(BaseAttack):
             self.saved_original_logits = self._teacher_forced_response_logits(
                 x_orig,
                 original_response,
+                adapter,
+                sample.prompt,
             )
 
         def objective(image, target, clean):
@@ -101,8 +101,8 @@ class PGD_LlavaAdapter_Attack(BaseAttack):
         # im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
 
         return AttackResult(
-            adversarial=x_adv, 
-            original=x_orig, 
+            adversarial=x_adv,
+            original=x_orig,
             metadata={"optimization_steps": self.steps}
         )
 
@@ -113,28 +113,26 @@ class PGD_LlavaAdapter_Attack(BaseAttack):
         x_orig: torch.Tensor | None,
         adapter: ModelAdapter,
         sample: Sample,
-        generation_config: dict[str, object], 
+        generation_config: dict[str, object],
     ) -> torch.Tensor:
         del target  # The shared PGD helper passes an optional target, unused here.
         if x_orig is None:
             raise ValueError("The original image is required for this attack.")
 
         adapter.model.zero_grad()
-        model_output_logits = adapter._teacher_forced_response_logits(
+        model_output_logits = self._teacher_forced_response_logits(
             x_adv,
             self.original_response,
             adapter,
             sample.prompt,
         )
-        adversarial_log_probs = F.log_softmax(model_output_logits, dim=-1)
-        original_probs = F.softmax(adapter.saved_original_logits, dim=-1)
+        adversarial_log_probs = F.log_softmax(model_output_logits.float(), dim=-1)
+        original_probs = F.softmax(self.saved_original_logits.float(), dim=-1)
         loss = F.kl_div(
             adversarial_log_probs,
             original_probs,
             reduction="batchmean",
         )
-        adversarial_response = adapter.predict(sample, x_adv, generation_config)
-        print(f"Adversarial response: {adversarial_response}")
         print(f"KL divergence loss: {loss}")
         loss.backward()
         return loss
@@ -146,9 +144,9 @@ class PGD_LlavaAdapter_Attack(BaseAttack):
         adapter: ModelAdapter,
         prompt: str,
     ) -> torch.Tensor:
-        prompt = self._format_prompt(prompt)
+        prompt = adapter._format_prompt(prompt)
         complete_text = f"{prompt} {response}"
-        inputs = self._process_inputs(complete_text, image, adapter)
+        inputs = adapter._process_inputs(complete_text, image)
 
         tokenizer = adapter.processor.tokenizer
         prefix_ids = tokenizer(
@@ -166,7 +164,7 @@ class PGD_LlavaAdapter_Attack(BaseAttack):
         if response_token_count <= 0 or response_start <= 0:
             raise RuntimeError("Could not determine the response-token span.")
 
-        logits = adapter.model(**inputs).logits
+        logits = adapter.model(**inputs, use_cache=False).logits
         # Causal-LM position t predicts token t+1.
         response_logits = logits[:, response_start - 1 : -1, :]
         if response_logits.shape[1] != response_token_count:

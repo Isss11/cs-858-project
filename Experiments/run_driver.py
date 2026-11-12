@@ -13,9 +13,11 @@ CONFIG_DIR = EXPERIMENTS_DIR / "configs"
 CONFIG_SELECTION_FILE = EXPERIMENTS_DIR / "SELECTED_CONFIG"
 
 MODEL_MODULES = {
+    "model:llava-1.5-7b-lora": "BreakNativeVLMs.Models.load_adapter_models",
     "model:fuyu-8b": "BreakNativeVLMs.Models.load_models",
 }
 ATTACK_MODULES = {
+    "attack:pgd_llava_adapter_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.llava_adapter_attacks",
     "attack:pgd_fuyu_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.fuyu_model_attacks",
 }
 

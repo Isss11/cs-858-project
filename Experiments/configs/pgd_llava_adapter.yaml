@@ -1,8 +1,22 @@
-output:
-  output_dir: Experiments/outputs/llava_adapter_pgd/untargeted_logit_divergence
-  init_dir: True
+experiment:
+  experiment_name: 'pgd_llava_adapter'
+  output:
+    output_dir: Experiments/outputs/llava_adapter_pgd/untargeted_logit_divergence
+    init_dir: True
+  save_adversarial: True
+  save_generation: True
+  verbose: True
 
-model: 'model:llava-1.5-7b-lora'
+model:
+  model_name: 'model:llava-1.5-7b-lora'
+  params:
+    device: 'cuda'
+    dtype: 'float16'
+
+dataset:
+  dataset_name: 'dataset:example'
+  params:
+    split: 'train'
 
 attack:
   attack_name: 'attack:pgd_llava_adapter_image'
@@ -10,8 +24,8 @@ attack:
     eps: 0.03
     alpha: 0.008
     steps: 20
-    image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
-    image_dim: null
+    # image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
+    # image_dim: null
     loss_type: "untargeted:logit_divergence"
-    text_prompt: "What is in this image?"
-    max_new_tokens: 30
+    # text_prompt: "What is in this image?"
+    max_new_tokens: 200

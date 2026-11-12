@@ -20,9 +20,24 @@ class LlavaAdapter(ModelAdapter):
         base_model_id = config.get("base_model_id", BASE_MODEL_ID)
         adapter_id = config.get("adapter_id", ADAPTER_ID)
         self.processor = AutoProcessor.from_pretrained(base_model_id)
-        model_dtype = torch.float16 if self.device == "cuda" else torch.float32
-        self.base_model = LlavaForConditionalGeneration.from_pretrained(base_model_id, torch_dtype=model_dtype).to(self.device)
-        self.model = PeftModel.from_pretrained(self.base_model, adapter_id, is_trainable=False).to(self.device).eval()
+        dtype = config.get("dtype", "float16" if torch.device(self.device).type == "cuda" else "float32")
+        if dtype not in {"float16", "bfloat16", "float32"}:
+            raise ValueError("Model dtype must be float16, bfloat16, or float32.")
+        model_dtype = getattr(torch, dtype)
+        self.base_model = LlavaForConditionalGeneration.from_pretrained(base_model_id, dtype=model_dtype).to(self.device)
+        # Older LLaVA adapters predate Transformers' nested multimodal model.
+        # PEFT's suffix matching misses the projector and relocated LM head.
+        key_mapping = None
+        if hasattr(self.base_model, "model") and hasattr(self.base_model.model, "multi_modal_projector"):
+            key_mapping = {
+                r"^language_model\.model\.": "model.language_model.",
+                r"^language_model\.lm_head\.": "lm_head.",
+                r"^vision_tower\.": "model.vision_tower.",
+                r"^multi_modal_projector\.": "model.multi_modal_projector.",
+            }
+        self.model = PeftModel.from_pretrained(
+            self.base_model, adapter_id, is_trainable=False, key_mapping=key_mapping,
+        ).to(self.device).eval()
 
     def _format_prompt(self, text_prompt: str) -> str:
         return f"USER: <image>\n{text_prompt}\nASSISTANT:"
@@ -43,8 +58,10 @@ class LlavaAdapter(ModelAdapter):
         inputs = self._process_inputs(self._format_prompt(sample.prompt), image)
         generation_output = self.model.generate(
             **inputs,
-            max_new_tokens=generation_config["max_new_tokens"],
+            **generation_config,
         )
+        if hasattr(generation_output, "sequences"):
+            generation_output = generation_output.sequences
         prompt_length = inputs["input_ids"].shape[-1]
         generated_tokens = generation_output[:, prompt_length:]
         return self.processor.batch_decode(
@@ -53,18 +70,12 @@ class LlavaAdapter(ModelAdapter):
             clean_up_tokenization_spaces=False,
         )[0].strip()
 
-# @ModelRegistry.register("model:llava-1.5-7b-lora")
-# def load_llava_1_5_7b_lora() -> tuple[PeftModel, LlavaProcessor]:
-#     """Load LLaVA 1.5 with a pretrained PEFT LoRA adapter."""
-#     processor = AutoProcessor.from_pretrained(BASE_MODEL_ID)
-#     model_dtype = torch.float16 if DEVICE == "cuda" else torch.float32
-#     base_model = LlavaForConditionalGeneration.from_pretrained(
-#         BASE_MODEL_ID,
-#         torch_dtype=model_dtype,
-#     ).to(DEVICE)
-#     model = PeftModel.from_pretrained(
-#         base_model,
-#         ADAPTER_ID,
-#         is_trainable=False,
-#     )
-#     return model, processor
+    @torch.no_grad()
+    def predict_batch(self, samples: list[Sample], images: torch.Tensor, generation_config: dict) -> list[str]:
+        """Preserve single-sample prediction semantics for each image."""
+        if len(samples) != len(images):
+            raise ValueError("Prediction needs one image per sample.")
+        return [
+            self.predict(sample, image.unsqueeze(0), generation_config)
+            for sample, image in zip(samples, images)
+        ]
