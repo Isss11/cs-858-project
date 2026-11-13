@@ -50,6 +50,26 @@ class ModelAdapter(ABC):
                 inputs[key] = inputs[key].to(dtype=next(self.model.parameters()).dtype)
         return inputs
 
+    def target_loss(self, sample: Sample, image: torch.Tensor) -> torch.Tensor:
+        """Differentiable response CE for adapters with causal-LM processor inputs."""
+        if not sample.target:
+            raise ValueError("Target loss requires a nonempty sample.target.")
+        inputs = dict(self.inputs(sample.prompt, image))
+        prompt_ids = inputs["input_ids"]
+        response = self.processor.tokenizer(
+            sample.target, add_special_tokens=False, return_tensors="pt",
+        ).input_ids.to(self.device)
+        if response.shape[1] == 0:
+            raise ValueError("Target response contains no tokens.")
+        inputs["input_ids"] = torch.cat((prompt_ids, response), dim=1)
+        for key, fill in (("attention_mask", 1), ("token_type_ids", 0),
+                          ("mm_token_type_ids", 0), ("image_patches_indices", -1)):
+            if key in inputs:
+                inputs[key] = torch.cat((inputs[key], torch.full_like(response, fill, dtype=inputs[key].dtype)), dim=1)
+        inputs.pop("position_ids", None)
+        labels = torch.cat((torch.full_like(prompt_ids, -100), response), dim=1)
+        return self.model(**inputs, labels=labels, use_cache=False).loss
+
     def raw_image(self, source):
         """Convert a source to a raw image tensor."""
         if source is None:

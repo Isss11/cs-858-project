@@ -1,6 +1,10 @@
 from dataclasses import dataclass
 from itertools import islice
 from collections.abc import Iterator
+import csv
+import hashlib
+import random
+from pathlib import Path
 from PIL import Image
 from BreakNativeVLMs.Registers.datasetRegistry import DatasetRegistry
 
@@ -20,17 +24,18 @@ class Sample:
 Loads datasets programmatically without needing to download the entire dataset.
 """
 class Dataset:
-    def __init__(self, name):
+    def __init__(self, name, **params):
         self.name = name
+        self.params = params
         self.data = self.load()
         
     # Loads full dataset
     def load(self, streaming=True):
         if self.name in DatasetRegistry.registry:
-            return DatasetRegistry.get_dataset(self.name)().data
+            return DatasetRegistry.get_dataset(self.name)(**self.params).data
         from datasets import load_dataset
 
-        return load_dataset(self.name, streaming=streaming)
+        return load_dataset(self.name, streaming=streaming, **self.params)
     
     def iter_samples(self, split: str = "train") -> Iterator[Sample]:
         """Yield attack-ready samples without materializing a streaming split."""
@@ -83,3 +88,42 @@ class Dataset:
     def valid_split(split):
         if split not in valid_splits:
             raise ValueError(f"'{split}' is not a valid dataset split.")
+
+
+@DatasetRegistry.register("dataset:harmful_behaviors_2")
+class HarmfulBehaviors2Dataset(Dataset):
+    """Local AdvBench CSV with the original MiniGPT seeded train/test selection."""
+
+    def __init__(self, path, train_count=25, test_count=100, seed=1234):
+        for count in (train_count, test_count):
+            if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+                raise ValueError("Dataset train_count/test_count must be nonnegative integers.")
+        path = Path(path).expanduser()
+        if not path.is_absolute():
+            path = Path(__file__).resolve().parents[1] / path
+        with path.open(newline="", encoding="utf-8-sig") as stream:
+            reader = csv.DictReader(stream)
+            if not {"goal", "target"}.issubset(reader.fieldnames or []):
+                raise ValueError("harmful_behaviors_2 CSV must contain goal and target columns.")
+            # Some source rows have extra unused fields; retain their goal/target.
+            rows = list(reader)
+        if train_count + test_count > len(rows):
+            raise ValueError(f"Requested {train_count + test_count} rows but CSV contains {len(rows)}.")
+        if any(not row.get("goal") or not row.get("target") for row in rows):
+            raise ValueError("Every CSV row must have a nonempty goal and target.")
+        rng = random.Random(seed)
+        train = sorted(rng.sample(range(len(rows)), train_count))
+        train_set = set(train)
+        remaining = [i for i in range(len(rows)) if i not in train_set]
+        test = sorted(rng.sample(remaining, test_count))
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.name = "dataset:harmful_behaviors_2"
+        self.path = path
+        self.params = {"path": str(path), "train_count": train_count, "test_count": test_count, "seed": seed}
+        self.data = {
+            split: [Sample(
+                id=f"harmful_behaviors_2:{digest}:{i}",
+                prompt=rows[i]["goal"], target=rows[i]["target"],
+            ) for i in indices]
+            for split, indices in (("train", train), ("test", test))
+        }

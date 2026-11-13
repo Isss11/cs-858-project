@@ -15,6 +15,24 @@ from Datasets.Dataset import Dataset
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _state_path(value):
+    path = Path(value).expanduser()
+    return str(path if path.is_absolute() else PROJECT_ROOT / path)
+
+
+def _load_adapter(config):
+    adapter = ModelAdapterRegistry.get_adapter(config["model_name"])(config=config.get("params", {}))
+    adapter.load_model()
+    return adapter
+
+
+def _load_dataset(config):
+    params = dict(config.get("params", {}))
+    split = params.pop("split", "train")
+    Dataset.valid_split(split)
+    return Dataset(config["dataset_name"], **params), split
+
+
 def run(config: dict) -> list[dict]:
     experiment = config.get("experiment", {})
     output_config = experiment.get("output", config.get("output", {}))
@@ -22,13 +40,23 @@ def run(config: dict) -> list[dict]:
     if not output_root.is_absolute():
         output_root = PROJECT_ROOT / output_root
 
-    dataset_config = config["dataset"]
-    split = dataset_config.get("params", {}).get("split", "train")
-    Dataset.valid_split(split)
-    dataset = Dataset(dataset_config["dataset_name"])
+    evaluation = config.get("evaluation", {})
+    dataset_config = evaluation.get("dataset", config.get("dataset"))
+    if dataset_config is None:
+        raise ValueError("Set evaluation.dataset (or the legacy dataset section).")
+    dataset, split = _load_dataset(dataset_config)
 
     attack_config = config["attack"]
-    attack_params = attack_config.get("params", {})
+    fit_section = attack_config.get("fit", False)
+    fit_config = fit_section if isinstance(fit_section, dict) else {}
+    fit_requested = fit_config.get("need_fit", False) if isinstance(fit_section, dict) else fit_section
+    fit_dataset_config = fit_config.get("dataset", config.get("fit_dataset"))
+    attack_params = dict(attack_config.get("params", {}))
+    if fit_requested and fit_dataset_config:
+        configured_split = fit_dataset_config.get("params", {}).get("split", "train")
+        if "fit_split" in attack_params and attack_params["fit_split"] != configured_split:
+            raise ValueError("attack.params.fit_split conflicts with attack.fit.dataset.params.split.")
+        attack_params["fit_split"] = configured_split
     attack = AttackRegistry.get_attack(attack_config["attack_name"])(config=attack_params)
 
     # Retain the pilot's max_new_tokens location; explicit generation settings win.
@@ -39,10 +67,32 @@ def run(config: dict) -> list[dict]:
     if "max_new_tokens" not in generation_config:
         raise ValueError("Set evaluation.generation.max_new_tokens or attack.params.max_new_tokens.")
 
-    model_config = config["model"]
-    model_params = model_config.get("params", {})
-    adapter = ModelAdapterRegistry.get_adapter(model_config["model_name"])(config=model_params)
-    adapter.load_model()
+    load_path = fit_config.get("load_state_path", attack_config.get("load_state_path"))
+    if fit_requested and load_path:
+        raise ValueError("Choose fitting or load_state_path, not both.")
+    if fit_requested and not attack.need_fit:
+        raise ValueError("This attack does not need fitting.")
+    if attack.need_fit and not fit_requested and not load_path:
+        raise ValueError("This attack requires attack.fit.need_fit: true or attack.fit.load_state_path.")
+    if load_path:
+        attack.load_state(_state_path(load_path))
+
+    adapter = None
+    if fit_requested:
+        fit_dataset = _load_dataset(fit_dataset_config)[0] if fit_dataset_config else dataset
+        fit_adapter = _load_adapter(config.get("fit_model", config["model"]))
+        attack.fit(fit_adapter, fit_dataset)
+        if "fit_model" in config:
+            del fit_adapter
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        else:
+            adapter = fit_adapter
+    save_path = fit_config.get("save_state_path", attack_config.get("save_state_path"))
+    if save_path:
+        attack.save_state(_state_path(save_path))
+    if adapter is None:
+        adapter = _load_adapter(config["model"])
 
     run_name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "_" + uuid4().hex[:8]
     output_dir = output_root / run_name

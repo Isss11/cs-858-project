@@ -13,11 +13,13 @@ CONFIG_DIR = EXPERIMENTS_DIR / "configs"
 CONFIG_SELECTION_FILE = EXPERIMENTS_DIR / "SELECTED_CONFIG"
 
 MODEL_MODULES = {
+    "model:minigpt4-vicuna-7b": "BreakNativeVLMs.Models.load_minigpt",
     "model:llava-1.5-7b-lora": "BreakNativeVLMs.Models.load_adapter_models",
     "model:fuyu-8b": "BreakNativeVLMs.Models.load_models",
     "model:clip-vit-b-16": "BreakNativeVLMs.Models.load_CLIP_encoders",
 }
 ATTACK_MODULES = {
+    "attack:v1_mprompt": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.MIniGPT.v1_mprompt",
     "attack:pgd_vlm_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
     "attack:pgd_llava_adapter_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
     "attack:pgd_fuyu_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
@@ -40,10 +42,15 @@ def main() -> None:
     with config_path.open(encoding="utf-8") as config_file:
         config = yaml.safe_load(config_file)
 
-    for name, modules in (
+    selected_plugins = [
         (config["model"]["model_name"], MODEL_MODULES),
         (config["attack"]["attack_name"], ATTACK_MODULES),
-    ):
+    ]
+    fit = config["attack"].get("fit", False)
+    fit_requested = fit.get("need_fit", False) if isinstance(fit, dict) else fit
+    if fit_requested and "fit_model" in config:
+        selected_plugins.append((config["fit_model"]["model_name"], MODEL_MODULES))
+    for name, modules in selected_plugins:
         if name not in modules:
             raise ValueError(f"No plugin module configured for {name!r}.")
         import_module(modules[name])
