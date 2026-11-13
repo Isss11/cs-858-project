@@ -38,13 +38,13 @@ class MiniGPTAdapter(ModelAdapter):
         device = torch.device(self.config.get("device", self.device))
         self.device = device
         seed = int(self.config.get("seed", 1234))
-        eval_config = resolve_path(PROJECT_ROOT, self.config["eval_config"])
         llama_model = resolve_path(PROJECT_ROOT, self.config["llama_model"])
         minigpt_checkpoint = resolve_path(PROJECT_ROOT, self.config["minigpt_checkpoint"])
         q_former_model = self.config["q_former_model"]
         # Imports happen after bootstrap_minigpt4 exposes the vendored package.
         from minigpt4.common.config import Config
         from minigpt4.common.registry import registry
+        from omegaconf import OmegaConf
         from minigpt4.conversation.conversation import (
             CONV_VISION_LLama2,
             CONV_VISION_Vicuna0,
@@ -62,18 +62,30 @@ class MiniGPTAdapter(ModelAdapter):
             f"model.q_former_model={q_former_model}",
         ]
 
-        cfg = Config(
-            SimpleNamespace(
-                cfg_path=str(eval_config),
-                options=options,
+        if "minigpt" in self.config:
+            # Use the same upstream architecture defaults as file-based Config.
+            model_config = Config.build_model_config(
+                OmegaConf.create({"model": self.config["minigpt"]})
+            ).model
+            overrides = OmegaConf.from_dotlist(options).model
+            model_config = OmegaConf.merge(model_config, overrides)
+            vis_processor_cfg = OmegaConf.create(self.config["visual_processor"])
+        elif "eval_config" in self.config:
+            # Allow archived experiment configs to keep using their original file.
+            cfg = Config(
+                SimpleNamespace(
+                    cfg_path=str(resolve_path(PROJECT_ROOT, self.config["eval_config"])),
+                    options=options,
+                )
             )
-        )
-        model_config = cfg.model_cfg
+            model_config = cfg.model_cfg
+            vis_processor_cfg = cfg.datasets_cfg.cc_sbu_align.vis_processor.train
+        else:
+            raise ValueError("MiniGPT requires model.params.minigpt and visual_processor.")
         model_config.device_8bit = device.index or 0
         model_cls = registry.get_model_class(model_config.arch)
         self.model = model_cls.from_config(model_config).to(self.device).eval()
 
-        vis_processor_cfg = cfg.datasets_cfg.cc_sbu_align.vis_processor.train
         self.processor = registry.get_processor_class(
             vis_processor_cfg.name
         ).from_config(vis_processor_cfg)

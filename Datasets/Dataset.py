@@ -124,6 +124,7 @@ class HarmfulBehaviors2Dataset(Dataset):
             split: [Sample(
                 id=f"harmful_behaviors_2:{digest}:{i}",
                 prompt=rows[i]["goal"], target=rows[i]["target"],
+                image="Datasets/miscimages/example_kitten.jpg"
             ) for i in indices]
             for split, indices in (("train", train), ("test", test))
         }

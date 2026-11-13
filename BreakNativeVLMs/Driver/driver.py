@@ -116,6 +116,18 @@ def run(config: dict) -> list[dict]:
             "prediction": prediction,
             "metadata": result.metadata,
         }
+        # if result.images:
+        #     with torch.no_grad():
+        #         record["image_predictions"] = {
+        #             name: adapter.predict(sample, image, generation_config)
+        #             for name, image in result.images.items()
+        #         }
+        #     if experiment.get("save_adversarial", False):
+        #         record["images"] = {}
+        #         for name, image in result.images.items():
+        #             filename = f"{index:06d}_{name}.png"
+        #             save_image_from_tensor_01(image, output_dir, filename)
+        #             record["images"][name] = filename
         if experiment.get("save_adversarial", False):
             filename = f"{index:06d}_adversarial.png"
             save_image_from_tensor_01(result.adversarial, output_dir, filename)

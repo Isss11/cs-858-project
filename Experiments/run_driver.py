@@ -19,6 +19,7 @@ MODEL_MODULES = {
     "model:clip-vit-b-16": "BreakNativeVLMs.Models.load_CLIP_encoders",
 }
 ATTACK_MODULES = {
+    "attack:prequant_titok": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.titok_tokenizer_attack",
     "attack:v1_mprompt": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.MIniGPT.v1_mprompt",
     "attack:pgd_vlm_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
     "attack:pgd_llava_adapter_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",

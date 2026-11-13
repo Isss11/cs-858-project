@@ -33,7 +33,9 @@ class BaseAttack(ABC):
 
 
 class AttackResult:
-    def __init__(self, adversarial: torch.Tensor, original: torch.Tensor, metadata: dict[str, object]):
+    def __init__(self, adversarial: torch.Tensor, original: torch.Tensor, metadata: dict[str, object],
+                 images: dict[str, torch.Tensor] | None = None):
         self.adversarial = adversarial
         self.original = original
         self.metadata = metadata
+        self.images = images or {}

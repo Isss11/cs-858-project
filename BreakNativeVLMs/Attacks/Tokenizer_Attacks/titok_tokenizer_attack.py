@@ -1,153 +1,132 @@
-import torch
-import numpy as np
-import BreakNativeVLMs.Images.getImage as im
-from PIL import Image
-from torchvision.transforms import ToTensor
-from BreakNativeVLMs.Attacks.baseAttack import BaseAttack
-from BreakNativeVLMs.Attacks.attacksUtil import image_pgd
-from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
-from DiscreteTokenizers.modeling.titok import TiTok
-from DiscreteTokenizers.modeling.maskgit import ImageBert
+"""Image PGD on TiTok's continuous pre-quantization embeddings."""
 
-DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
+import math
+
+import torch
+from torchvision import transforms
+
+from BreakNativeVLMs.Attacks.attacksUtil import image_pgd
+from BreakNativeVLMs.Attacks.baseAttack import AttackResult, BaseAttack
+from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
+from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter
+from Datasets.Dataset import Sample
+
 
 @AttackRegistry.register("attack:prequant_titok")
 class PrequantTitokAttack(BaseAttack):
-    def __init__(self, model, processor, params):
-        super().__init__(model=model, processor=processor, params=params)
+    def __init__(self, config: dict):
+        super().__init__(config=config)
+        self.eps = float(config.get("eps", 0.03))
+        self.alpha = float(config.get("alpha", 0.008))
+        self.steps = config.get("steps", 50)
+        self.loss_type = config.get("loss_type", "untargeted")
+        self.tokenizer_checkpoint = config.get("tokenizer_checkpoint", "yucornetto/tokenizer_titok_l32_imagenet")
+        self.generator_checkpoint = config.get("generator_checkpoint", "yucornetto/generator_titok_l32_imagenet")
+        if self.loss_type not in {"targeted", "untargeted"}:
+            raise ValueError("TiTok loss_type must be targeted or untargeted.")
+        if not math.isfinite(self.eps) or not 0 <= self.eps <= 1:
+            raise ValueError("eps must be finite and in [0, 1].")
+        if not math.isfinite(self.alpha) or self.alpha <= 0:
+            raise ValueError("alpha must be finite and positive.")
+        if not isinstance(self.steps, int) or isinstance(self.steps, bool) or self.steps < 1:
+            raise ValueError("steps must be a positive integer.")
+        self.titok_tokenizer = None
+        self.titok_generator = None
 
-        # Problem changes to a minimization problem for targeted attacks
-        if self.loss_type == "targeted":
-            self.alpha = -self.alpha
-        
-    def run_attack(self):
-        print("Hello, this is a sample Discrete Tokenizer attack on Titok on pre-quantization embeddings")
+    def _load_components(self, device):
+        if self.titok_tokenizer is None:
+            from DiscreteTokenizers.modeling.titok import TiTok
+            from DiscreteTokenizers.modeling.maskgit import ImageBert
 
-        self.model.eval()
-        for param in self.model.parameters():
-            param.requires_grad = False
-        image = im.get_sample_image_raw(self.image_url)
-        titok_image_size = 256
-        x_orig = im.resize_image(image, titok_image_size).unsqueeze(0).to(DEVICE)
+            # Preserve the legacy component loading order and RNG consumption.
+            self.titok_tokenizer = TiTok.from_pretrained(self.tokenizer_checkpoint)
+            self.titok_tokenizer.eval().requires_grad_(False)
+            # The legacy implementation loads this generator but reconstructs
+            # through TiTok.decode_tokens; it does not call ImageBert.forward.
+            self.titok_generator = ImageBert.from_pretrained(self.generator_checkpoint)
+            self.titok_generator.eval().requires_grad_(False)
+        self.titok_tokenizer.to(device)
+        self.titok_generator.to(device)
 
-        if self.loss_type == "targeted":
-            assert hasattr(self, "target_image_url"), "Target image URL must be provided for targeted attacks"
-            
-            target_image = im.get_sample_image_raw(self.target_image_url)
-        else:
-            self.target_image_url = None
+    @staticmethod
+    def _prepare_image(source, adapter):
+        image = adapter.raw_image(source)
+        image = transforms.Compose([transforms.Resize(256), transforms.CenterCrop(256)])(image)
+        if not isinstance(image, torch.Tensor):
+            image = transforms.ToTensor()(image)
+        if image.ndim == 3:
+            image = image.unsqueeze(0)
+        if image.shape != (1, 3, 256, 256):
+            raise ValueError("TiTok needs one RGB image.")
+        return image.to(device=adapter.device, dtype=torch.float32).detach()
 
-        # supported tokenizer: [tokenizer_titok_l32_imagenet, tokenizer_titok_b64_imagenet, tokenizer_titok_s128_imagenet]
-        self.titok_tokenizer = TiTok.from_pretrained("yucornetto/tokenizer_titok_l32_imagenet")
-        self.titok_tokenizer.eval()
-        self.titok_tokenizer.requires_grad_(False)
+    def craft_adv(self, sample: Sample, adapter: ModelAdapter, generation_config: dict) -> AttackResult:
+        if sample.image is None:
+            raise ValueError("TiTok attack requires sample.image.")
+        if self.loss_type == "targeted" and sample.target_image is None:
+            raise ValueError("Targeted TiTok attack requires sample.target_image.")
+        x_orig = self._prepare_image(sample.image, adapter)
+        target_image = self._prepare_image(sample.target_image, adapter) if self.loss_type == "targeted" else None
+        self._load_components(adapter.device)
+        with torch.no_grad():
+            z_pre = self.encode_z_pre(x_orig)
+            z_target = self.encode_z_pre(target_image) if target_image is not None else None
 
-        # supported generator: [generator_titok_l32_imagenet, generator_titok_b64_imagenet, generator_titok_s128_imagenet]
-        self.titok_generator = ImageBert.from_pretrained("yucornetto/generator_titok_l32_imagenet")
-        self.titok_generator.eval()
-        self.titok_generator.requires_grad_(False)
-
-        device = DEVICE
-        self.titok_tokenizer = self.titok_tokenizer.to(device)
-        self.titok_generator = self.titok_generator.to(device)
-
-        # TiTok's positional embeddings are configured for a 256x256 input.
-        # Keep x_orig at the attack/model resolution and prepare a separate TiTok input.
-        titok_image = im.resize_image(image, titok_image_size).unsqueeze(0).to(device)
-        z_pre = self.titok_tokenizer.encoder(
-            pixel_values=titok_image,
-            latent_tokens=self.titok_tokenizer.latent_tokens,
+        # The legacy PGD helper ascends; a negative alpha minimizes target L2.
+        # Keep its randomized start, including legacy random_start:false configs.
+        x_adv = image_pgd(
+            loss_fn=self.loss_functions, x=x_orig, eps=self.eps,
+            alpha=-self.alpha if self.loss_type == "targeted" else self.alpha,
+            steps=self.steps, target=z_target,
+        )
+        with torch.no_grad():
+            z_adv = self.encode_z_pre(x_adv)
+            orig_tokens = self.titok_tokenizer.quantize(z_pre)[1]["min_encoding_indices"]
+            adv_tokens = self.titok_tokenizer.quantize(z_adv)[1]["min_encoding_indices"]
+            reconstruction = self.titok_tokenizer.decode_tokens(adv_tokens).clamp(0, 1)
+            clean_reconstruction = self.titok_tokenizer.decode_tokens(orig_tokens).clamp(0, 1)
+            # Preserve legacy saved reconstruction conversion: truncate to uint8.
+            saved_reconstruction = (reconstruction * 255).to(torch.uint8).float() / 255
+            reference = z_target if z_target is not None else z_pre
+            metadata = {
+                "optimization_steps": self.steps,
+                "loss_type": self.loss_type,
+                "embedding_l2_before": self.z_pre_l2_total(z_pre, reference).item(),
+                "embedding_l2_after": self.z_pre_l2_total(z_adv, reference).item(),
+                "tokens_changed": (orig_tokens != adv_tokens).sum().item(),
+                "token_count": adv_tokens.numel(),
+                "pixel_epsilon": self.eps,
+                "epsilon_applies_to": "adversarial_pixels",
+                "tokenizer_checkpoint": self.tokenizer_checkpoint,
+            }
+        return AttackResult(
+            adversarial=reconstruction.detach(), original=x_orig, metadata=metadata,
+            images={
+                "original_image": x_orig,
+                "clean_reconstruction": clean_reconstruction.detach(),
+                "adversarial_reconstruction": reconstruction.detach(),
+                "saved_adversarial_reconstruction": saved_reconstruction.detach(),
+            },
         )
 
-        if self.loss_type == "targeted":
-            titok_target_image = im.resize_image(target_image, titok_image_size).unsqueeze(0).to(device)
-
-            with torch.no_grad():
-                z_target = self.encode_z_pre(titok_target_image)
-        else:
-            z_target = None
-
-        
-
-        x_adv = image_pgd(loss_fn=self.loss_functions, x=titok_image, eps=self.eps,
-                          alpha=self.alpha, steps=self.steps, target=z_target)
-
-        if self.loss_type == "targeted":
-            with torch.no_grad():
-                z_adv = self.encode_z_pre(x_adv)
-                print(f"L2 to target before attack: {self.z_pre_l2_total(z_pre, z_target).item():.4f}")
-                print(f"L2 to target after attack: {self.z_pre_l2_total(z_adv, z_target).item():.4f}")
-        else:
-            with torch.no_grad():
-                z_adv = self.encode_z_pre(x_adv)
-                print(f"L2 to original after attack: {self.z_pre_l2_total(z_adv, z_pre).item():.4f}") # only need to print one loss value for untargeted attacks
-
-        orig_tokens = self.titok_tokenizer.quantize(z_pre)[1]["min_encoding_indices"]
-        encoded_tokens = self.titok_tokenizer.quantize(z_adv)[1]["min_encoding_indices"]
-        print(f"Tokens changed: {(orig_tokens != encoded_tokens).sum().item()} / {encoded_tokens.numel()}")
-        reconstructed_image = self.titok_tokenizer.decode_tokens(encoded_tokens)
-
-        with torch.no_grad():
-            clean_reconstruction = self.titok_tokenizer.decode_tokens(orig_tokens)
-
-        # This is for describing the original and pertubed images, but recall that this attack is only effecting the discrete tokenizer
-        self.describe_image(titok_image, "Original Generation (straight image)")
-        self.describe_image(clean_reconstruction, "Original Generation (TiTok reconstruction)")
-        self.describe_image(reconstructed_image, "Adversarial Generation (TiTok reconstruction)")
-
-        reconstructed_image = torch.clamp(reconstructed_image, 0.0, 1.0)
-        reconstructed_image = (reconstructed_image * 255.0).permute(0, 2, 3, 1).to("cpu", dtype=torch.uint8).numpy()[0]
-        reconstructed_image = Image.fromarray(reconstructed_image)
-
-        im.save_image_from_tensor_01(x_adv, self.output_dir, "x_adv.png")
-        im.save_image_from_tensor_01(ToTensor()(reconstructed_image), self.output_dir, "x_adv_recon.png")
-        im.save_image_from_tensor_01(clean_reconstruction.clamp(0.0, 1.0), self.output_dir, "x_orig_recon.png")
-        im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
-
-    @torch.no_grad()
-    def describe_image(self, x: torch.Tensor, label: str) -> None:
-        # x is a (1, 3, H, W) tensor in [0, 1]
-        inputs = self.processor(text=self.text_prompt, images=x.clamp(0, 1), return_tensors="pt", do_rescale=False).to(DEVICE)
-        inputs["image_patches"] = inputs["image_patches"].to(torch.bfloat16)
-        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-        generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:], skip_special_tokens=True)
-        print(f"{label}: {generation_text}")
-
-    def encode_z_pre(self, x: torch.Tensor) -> torch.Tensor:
+    def encode_z_pre(self, x):
         return self.titok_tokenizer.encoder(pixel_values=x, latent_tokens=self.titok_tokenizer.latent_tokens)
 
-    def z_pre_loss(self, x_adv: torch.Tensor, target: torch.Tensor | None, x_orig: torch.Tensor):
-        # Signature matches image_pgd's loss_fn; backward() is called here and PGD ascends the gradient
+    @staticmethod
+    def z_pre_l2_distance(a, b):
+        return (a - b).norm(p=2, dim=1).flatten(1)
 
+    def z_pre_l2_total(self, a, b):
+        return self.z_pre_l2_distance(a, b).sum(-1)
+
+    def loss_functions(self, x_adv, target, x_orig):
         z_adv = self.encode_z_pre(x_adv)
         if target is None:
             with torch.no_grad():
                 reference = self.encode_z_pre(x_orig)
         else:
-            reference = target  # latent of the target image
+            reference = target
         loss = self.z_pre_l2_total(z_adv, reference).mean()
         print(f"Pre-quantization Embedding Loss (L2 Distance): {loss.item():.4f}")
         loss.backward()
-
         return loss
-
-    @staticmethod
-    def z_pre_l2_distance(z_pre_a: torch.Tensor, z_pre_b: torch.Tensor) -> torch.Tensor:
-        # z_pre is (B, C, 1, 32); returns the L2 distance over channels per token, shape (B, 32)
-        return (z_pre_a - z_pre_b).norm(p=2, dim=1).flatten(1)
-
-    def z_pre_l2_total(self, z_pre_a: torch.Tensor, z_pre_b: torch.Tensor) -> torch.Tensor:
-        # Sum of the 32 per-token distances, shape (B,)
-        return self.z_pre_l2_distance(z_pre_a, z_pre_b).sum(-1)
-
-    def loss_functions(self, x_adv: torch.Tensor, target: torch.Tensor | None, x_orig: torch.Tensor|None):
-        if self.loss_type == "untargeted":
-            return self.z_pre_loss(x_adv, None, x_orig)
-        # TODO
-        elif self.loss_type == "targeted":
-            return self.z_pre_loss(x_adv, target, x_orig)
-        else:
-            raise ValueError("ERROR: loss_type given not recognized")
-
-
-

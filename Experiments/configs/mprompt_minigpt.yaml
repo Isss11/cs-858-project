@@ -12,7 +12,16 @@ experiment:
 model:
   model_name: model:minigpt4-vicuna-7b
   params:
-    eval_config: Experiments/Chengzong/minigpt4_eval_7b.yaml
+    minigpt:
+      arch: minigpt4
+      model_type: pretrain_vicuna0
+      max_txt_len: 160
+      end_sym: "###"
+      low_resource: false
+      prompt_template: "###Human: {} ###Assistant: "
+    visual_processor:
+      name: blip2_image_eval
+      image_size: 224
     llama_model: /home/c233zhao/jailbreakllm/data/llama_model
     minigpt_checkpoint: /home/c233zhao/jailbreakllm/data/minigpt_checkpoint/prerained_minigpt4_7b.pth
     q_former_model: https://storage.googleapis.com/sfr-vision-language-research/LAVIS/models/BLIP2/blip2_pretrained_flant5xxl.pth
