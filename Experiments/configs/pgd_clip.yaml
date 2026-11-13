@@ -1,17 +1,32 @@
-output:
-  output_dir: Experiments/outputs/clip_pgd
-  init_dir: True
+experiment:
+  experiment_name: 'pgd_clip'
+  output:
+    output_dir: Experiments/outputs/clip_pgd/untargeted_pseudo_label
+    init_dir: True
+  save_adversarial: True
+  save_generation: True
+  verbose: True
 
-model: 'clip:ViT-B/16'
+model: 
+  model_name: 'model:clip-vit-b-16'
+  params:
+    device: 'cuda'
+    dtype: 'float16'
+    image_dim: 224
+
+dataset:
+  dataset_name: 'dataset:clip_example'
+  params:
+    split: 'train'
 
 attack:
   attack_name: 'attack:pgd_clip'
   params:
     eps: 0.03
     alpha: 0.008
-    steps: 20
+    steps: 50
     random_start: True
-    image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
-    image_dim: 224
-    loss_type: "targeted"
-    target_prompt: "picture of two dogs"
+    # image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
+    loss_type: "untargeted"
+    # target_prompt: "picture of two dogs"
+    max_new_tokens: 1  # unused by CLIP; the driver requires it

@@ -19,7 +19,7 @@ dataset:
     split: 'train'
 
 attack:
-  attack_name: 'attack:pgd_fuyu_image'
+  attack_name: 'attack:pgd_vlm_image'
   params:
     eps: 0.03
     alpha: 0.008

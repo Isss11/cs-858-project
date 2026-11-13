@@ -42,7 +42,7 @@ def run(config: dict) -> list[dict]:
     model_config = config["model"]
     model_params = model_config.get("params", {})
     adapter = ModelAdapterRegistry.get_adapter(model_config["model_name"])(config=model_params)
-    adapter.load_model(model_params)
+    adapter.load_model()
 
     run_name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "_" + uuid4().hex[:8]
     output_dir = output_root / run_name

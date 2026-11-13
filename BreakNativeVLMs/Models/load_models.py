@@ -5,16 +5,15 @@ from transformers import FuyuForCausalLM, FuyuProcessor
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapterRegistry, ModelAdapter
 from Datasets.Dataset import Sample
 
-DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
 
 @ModelAdapterRegistry.register("model:fuyu-8b")
 class FuyuAdapter(ModelAdapter):
     def __init__(self, config: dict):
         super().__init__(config)
     
-    def load_model(self, config: dict):
-        dtype = config.get("dtype", None)
-        self.device = config.get("device", "cuda" if torch.cuda.is_available() else "cpu")
+    def load_model(self):
+        dtype = self.config.get("dtype", None)
+        self.device = self.config.get("device", "cuda" if torch.cuda.is_available() else "cpu")
         if dtype is not None and dtype not in {"float16", "bfloat16", "float32"}:
             raise ValueError("Model dtype must be float16, bfloat16, or float32.")
         options = {"dtype": getattr(torch, dtype)} if dtype else {}

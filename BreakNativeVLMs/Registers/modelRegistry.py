@@ -23,9 +23,10 @@ class ModelAdapter(ABC):
         self.model = None
         self.processor = None
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.image_dim = None
 
     @abstractmethod
-    def load_model(self, config: dict):
+    def load_model(self):
         """Load the model and the processor"""
         raise NotImplementedError
 
@@ -62,6 +63,7 @@ class ModelAdapter(ABC):
     def image(self, source, dim=None):
         """Convert a source to a normalized image tensor."""
         image = self.raw_image(source)
+        dim = dim or self.image_dim
         if not isinstance(image, torch.Tensor):
             if dim is not None:
                 image = transforms.Compose([

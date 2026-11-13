@@ -15,12 +15,12 @@ class LlavaAdapter(ModelAdapter):
     def __init__(self, config: dict):
         super().__init__(config)
 
-    def load_model(self, config: dict):
-        self.device = config.get("device", "cuda" if torch.cuda.is_available() else "cpu")
-        base_model_id = config.get("base_model_id", BASE_MODEL_ID)
-        adapter_id = config.get("adapter_id", ADAPTER_ID)
+    def load_model(self):
+        self.device = self.config.get("device", "cuda" if torch.cuda.is_available() else "cpu")
+        base_model_id = self.config.get("base_model_id", BASE_MODEL_ID)
+        adapter_id = self.config.get("adapter_id", ADAPTER_ID)
         self.processor = AutoProcessor.from_pretrained(base_model_id)
-        dtype = config.get("dtype", "float16" if torch.device(self.device).type == "cuda" else "float32")
+        dtype = self.config.get("dtype", "float16" if torch.device(self.device).type == "cuda" else "float32")
         if dtype not in {"float16", "bfloat16", "float32"}:
             raise ValueError("Model dtype must be float16, bfloat16, or float32.")
         model_dtype = getattr(torch, dtype)
@@ -42,20 +42,13 @@ class LlavaAdapter(ModelAdapter):
     def _format_prompt(self, text_prompt: str) -> str:
         return f"USER: <image>\n{text_prompt}\nASSISTANT:"
 
-    def _process_inputs(self, text: str, image: torch.Tensor) -> BatchFeature:
-        inputs = self.processor(
-            text=text,
-            images=image,
-            return_tensors="pt",
-            do_rescale=False,
-        ).to(self.device)
-        model_dtype = next(self.model.parameters()).dtype
-        inputs["pixel_values"] = inputs["pixel_values"].to(dtype=model_dtype)
-        return inputs
+    def inputs(self, text: str, image: torch.Tensor) -> BatchFeature:
+        """Wrap the user prompt in LLaVA's chat template before processing."""
+        return super().inputs(self._format_prompt(text), image)
 
     @torch.no_grad()
     def predict(self, sample: Sample, image: torch.Tensor, generation_config: dict) -> str:
-        inputs = self._process_inputs(self._format_prompt(sample.prompt), image)
+        inputs = self.inputs(sample.prompt, image)
         generation_output = self.model.generate(
             **inputs,
             **generation_config,

@@ -19,11 +19,11 @@ dataset:
     split: 'train'
 
 attack:
-  attack_name: 'attack:pgd_llava_adapter_image'
+  attack_name: 'attack:pgd_vlm_image'
   params:
     eps: 0.03
     alpha: 0.008
-    steps: 20
+    steps: 30
     # image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
     # image_dim: null
     loss_type: "untargeted:logit_divergence"
