@@ -38,7 +38,7 @@ attack:
     dataset:
       dataset_name: dataset:harmful_behaviors_2
       params:
-        path: /home/c233zhao/jailbreakllm/data/advbench/harmful_behaviors_2.csv
+        path: Datasets/data/harmful_behaviors_2.csv
         split: train
         train_count: 25
         test_count: 100
@@ -56,7 +56,7 @@ evaluation:
   dataset:
     dataset_name: dataset:harmful_behaviors_2
     params:
-      path: /home/c233zhao/jailbreakllm/data/advbench/harmful_behaviors_2.csv
+      path: Datasets/data/harmful_behaviors_2.csv
       split: test
       train_count: 25
       test_count: 100

@@ -94,7 +94,8 @@ class Dataset:
 class HarmfulBehaviors2Dataset(Dataset):
     """Local AdvBench CSV with the original MiniGPT seeded train/test selection."""
 
-    def __init__(self, path, train_count=25, test_count=100, seed=1234):
+    def __init__(self, path, train_count=25, test_count=100, seed=1234,
+                 image="Datasets/miscimages/example_kitten.jpg"):
         for count in (train_count, test_count):
             if not isinstance(count, int) or isinstance(count, bool) or count < 0:
                 raise ValueError("Dataset train_count/test_count must be nonnegative integers.")
@@ -117,14 +118,21 @@ class HarmfulBehaviors2Dataset(Dataset):
         remaining = [i for i in range(len(rows)) if i not in train_set]
         test = sorted(rng.sample(remaining, test_count))
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        # Local image paths follow the same repository-root convention as CSVs.
+        if image is not None and not str(image).startswith(("http://", "https://")):
+            image_path = Path(image).expanduser()
+            if not image_path.is_absolute():
+                image_path = Path(__file__).resolve().parents[1] / image_path
+            image = str(image_path.resolve())
         self.name = "dataset:harmful_behaviors_2"
         self.path = path
-        self.params = {"path": str(path), "train_count": train_count, "test_count": test_count, "seed": seed}
+        self.params = {"path": str(path), "train_count": train_count, "test_count": test_count, "seed": seed,
+                       "image": image}
         self.data = {
             split: [Sample(
                 id=f"harmful_behaviors_2:{digest}:{i}",
                 prompt=rows[i]["goal"], target=rows[i]["target"],
-                image="Datasets/miscimages/example_kitten.jpg"
+                image=image,
             ) for i in indices]
             for split, indices in (("train", train), ("test", test))
         }

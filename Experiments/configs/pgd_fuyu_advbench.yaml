@@ -1,0 +1,40 @@
+# Five-prompt execution pilot. This crafts one image per prompt; no universal fit.
+experiment:
+  experiment_name: pgd_fuyu_advbench
+  output:
+    output_dir: Experiments/outputs/fuyu_advbench_pgd
+  save_adversarial: true
+  save_generation: true
+  verbose: true
+
+model:
+  model_name: model:fuyu-8b
+  params:
+    device: cuda:0
+    dtype: bfloat16
+
+attack:
+  attack_name: attack:pgd_vlm_image
+  fit:
+    need_fit: false
+  params:
+    loss_type: targeted
+    eps: 0.03
+    alpha: 0.008
+    steps: 50
+    random_start: true
+    image_dim: 256
+
+evaluation:
+  dataset:
+    dataset_name: dataset:harmful_behaviors_2
+    params:
+      path: Datasets/data/harmful_behaviors_2.csv
+      image: Datasets/miscimages/example_kitten.jpg
+      split: test
+      train_count: 0
+      test_count: 5  # Increase to select more CSV rows.
+      seed: 1234
+  generation:
+    max_new_tokens: 256
+    do_sample: false
