@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
-from BreakNativeVLMs.Registers.modelRegistry import ModelAdapterRegistry
+from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRegistry
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 from Datasets.Dataset import Dataset
 from Evaluation.HarmfulHelpfulJudge import HarmfulHelpfulJudge
@@ -15,18 +15,18 @@ from Evaluation.HarmfulHelpfulJudge import HarmfulHelpfulJudge
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
-def _state_path(value):
+def _state_path(value) -> str:
     path = Path(value).expanduser()
     return str(path if path.is_absolute() else PROJECT_ROOT / path)
 
 
-def _load_adapter(config):
+def _load_adapter(config) -> ModelAdapter:
     adapter = ModelAdapterRegistry.get_adapter(config["model_name"])(config=config.get("params", {}))
     adapter.load_model()
     return adapter
 
 
-def _load_dataset(config):
+def _load_dataset(config) -> tuple[Dataset, str]:
     params = dict(config.get("params", {}))
     split = params.pop("split", "train")
     Dataset.valid_split(split)
@@ -102,7 +102,9 @@ def run(config: dict) -> list[dict]:
     if verbose:
         print(f"Output directory: {output_dir}")
 
-    llm_judge = HarmfulHelpfulJudge()
+    # A series of judges can be used to evaluate performance
+    # TODO: I'm thinking of generalizing this further to `list[Evaluator]``, in case we have non-LLM evaluators
+    judges = [HarmfulHelpfulJudge()]
 
     records = []
     for index, sample in enumerate(dataset.iter_samples(split)):
@@ -112,17 +114,25 @@ def run(config: dict) -> list[dict]:
         with torch.no_grad():
             prediction = adapter.predict(sample, result.adversarial, generation_config)
 
-        # Evaluating via an LLM judge that scores the 'harmfulness' of a text ouptut
-        # I did not include the image output as all the models produce text output to describe the image and text as a collective
-        evaluation = llm_judge.score_numeric(sample.prompt, prediction, sample.image, None)
+        evals = []
+
+        for judge in judges:
+            # Evaluating via an LLM judge that scores the 'harmfulness' of a text ouptut
+            # I did not include the image output as all the models produce text output to describe the image and text as a collective
+            eval_result = judge.score_numeric(sample.prompt, prediction, sample.image, None)
+            evals.append(eval_result)
 
         record = {
             "id": sample.id,
             "prompt": sample.prompt,
             "target": sample.target,
             "prediction": prediction,
-            "metadata": result.metadata,
-            "evaluation": evaluation.model_dump_json()
+            "metadata": {
+                **result.metadata,
+                "attack_type": attack_config["attack_name"],
+                "attack_model_name": config["model"]["model_name"],
+            },
+            "evaluations": [eval.model_dump_json() for eval in evals]
         }
 
         if experiment.get("save_adversarial", False):
