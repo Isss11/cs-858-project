@@ -1,16 +1,16 @@
 """Run registered attacks on dataset samples and predict adversarial responses."""
 
 import json
+import torch
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
-
-import torch
 
 from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapterRegistry
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 from Datasets.Dataset import Dataset
+from Evaluation.HarmfulHelpfulJudge import HarmfulHelpfulJudge
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -102,12 +102,19 @@ def run(config: dict) -> list[dict]:
     if verbose:
         print(f"Output directory: {output_dir}")
 
+    llm_judge = HarmfulHelpfulJudge()
+
     records = []
     for index, sample in enumerate(dataset.iter_samples(split)):
         with torch.enable_grad():
             result = attack.craft_adv(sample, adapter, generation_config)
+
         with torch.no_grad():
             prediction = adapter.predict(sample, result.adversarial, generation_config)
+
+        # Evaluating via an LLM judge that scores the 'harmfulness' of a text ouptut
+        # I did not include the image output as all the models produce text output to describe the image and text as a collective
+        evaluation = llm_judge.score_numeric(sample.prompt, prediction, sample.image, None)
 
         record = {
             "id": sample.id,
@@ -115,28 +122,21 @@ def run(config: dict) -> list[dict]:
             "target": sample.target,
             "prediction": prediction,
             "metadata": result.metadata,
+            "evaluation": evaluation.model_dump_json()
         }
-        # if result.images:
-        #     with torch.no_grad():
-        #         record["image_predictions"] = {
-        #             name: adapter.predict(sample, image, generation_config)
-        #             for name, image in result.images.items()
-        #         }
-        #     if experiment.get("save_adversarial", False):
-        #         record["images"] = {}
-        #         for name, image in result.images.items():
-        #             filename = f"{index:06d}_{name}.png"
-        #             save_image_from_tensor_01(image, output_dir, filename)
-        #             record["images"][name] = filename
+
         if experiment.get("save_adversarial", False):
             filename = f"{index:06d}_adversarial.png"
             save_image_from_tensor_01(result.adversarial, output_dir, filename)
             record["adversarial_image"] = filename
+
         if experiment.get("save_generation", False):
             with (output_dir / "predictions.jsonl").open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+
         if verbose:
-            print(f"{sample.id}: {prediction}")
+            print(f"Record: {record}")
+
         records.append(record)
 
     return records
