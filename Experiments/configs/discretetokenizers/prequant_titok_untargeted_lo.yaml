@@ -1,18 +1,29 @@
-output:
-  output_dir: Experiments/outputs/prequant_titok_untargeted_lo
-  init_dir: True
-
-model: 'model:fuyu-8b'
-
-attack:
-  attack_name: 'attack:prequant_titok'  # TODO: replace with model that aligns with tokenizer
+# Epsilon uses RGB units in [0, 1]; the bound applies before reconstruction.
+# Descriptions use the selected VLM; optimization uses only TiTok embeddings.
+experiment:
+  experiment_name: prequant_titok_untargeted_lo
+  output:
+    output_dir: Experiments/outputs/prequant_titok_untargeted_lo
+  save_adversarial: true
+  save_generation: true
+  verbose: true
+model:
+  model_name: model:fuyu-8b
   params:
-    eps: 0.016 # corresponds with 2/255, similar to the paper
+    device: cuda:0
+    dtype: bfloat16
+dataset:
+  dataset_name: dataset:titok_example
+  params:
+    split: train
+attack:
+  attack_name: attack:prequant_titok
+  params:
+    eps: 0.016
     alpha: 0.008
     steps: 50
-    random_start: True
-    image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
-    loss_type: "untargeted"
-    target_prompt: "picture of two dogs"
-    text_prompt: "Describe the image"
+    random_start: true
+    loss_type: untargeted
+evaluation:
+  generation:
     max_new_tokens: 30

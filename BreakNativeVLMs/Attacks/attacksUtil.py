@@ -1,7 +1,8 @@
 import torch
 
 def image_pgd(loss_fn, x: torch.Tensor, eps: float,
-              alpha: float, steps: int, target: torch.Tensor | None = None):
+              alpha: float, steps: int, target: torch.Tensor | None = None,
+              random_start: bool = True):
     """ Standard PGD algorithm (gradient ascent) on images where the expected inputs are [0,1].
     If your image does not follow the [0,1] ranges, please resize before calling
     this function.
@@ -12,7 +13,7 @@ def image_pgd(loss_fn, x: torch.Tensor, eps: float,
     """
 
     # Random start inside the L-infinity epsilon ball, keeping pixels in [0, 1].
-    perturbation = (torch.rand_like(x) * 2 - 1) * eps # Creates pertubation values within the range [-eps, eps]
+    perturbation = (torch.rand_like(x) * 2 - 1) * eps if random_start else torch.zeros_like(x)
     perturbation = torch.clip(x + perturbation, 0, 1) - x
 
     # Perform the attack: iterate through the number of steps and perform the attack

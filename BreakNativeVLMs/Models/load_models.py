@@ -1,25 +1,56 @@
-import numpy as np
-import pandas as pd
 import torch
 
 from transformers import FuyuForCausalLM, FuyuProcessor
-from transformers import LlavaForConditionalGeneration, AutoProcessor
 
-from BreakNativeVLMs.Registers.modelRegistry import ModelRegistry
+from BreakNativeVLMs.Registers.modelRegistry import ModelAdapterRegistry, ModelAdapter
+from Datasets.Dataset import Sample
 
-DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
 
-@ModelRegistry.register("model:fuyu-8b")
-def load_fuyu_8b():
-    model_id = 'adept/fuyu-8b'
-    processor = FuyuProcessor.from_pretrained(model_id)
-    model = FuyuForCausalLM.from_pretrained(model_id).to(DEVICE)
-    return model, processor
+@ModelAdapterRegistry.register("model:fuyu-8b")
+class FuyuAdapter(ModelAdapter):
+    def __init__(self, config: dict):
+        super().__init__(config)
+    
+    def load_model(self):
+        dtype = self.config.get("dtype", None)
+        self.device = self.config.get("device", "cuda" if torch.cuda.is_available() else "cpu")
+        if dtype is not None and dtype not in {"float16", "bfloat16", "float32"}:
+            raise ValueError("Model dtype must be float16, bfloat16, or float32.")
+        options = {"dtype": getattr(torch, dtype)} if dtype else {}
+        self.processor = FuyuProcessor.from_pretrained("adept/fuyu-8b")
+        self.model = FuyuForCausalLM.from_pretrained("adept/fuyu-8b", **options).to(self.device)
 
-@ModelRegistry.register("model:llava-7b")
-def load_llava_7b():
-    model_id = 'llava-hf/llava-1.5-7b-hf'
-    processor = AutoProcessor.from_pretrained(model_id)
-    model = LlavaForConditionalGeneration.from_pretrained(model_id).to(DEVICE)
-    return model, processor
+    @torch.no_grad()
+    def predict(self, sample: Sample, image: torch.Tensor, generation_config: dict) -> str:
+        return self.predict_batch([sample], image, generation_config)[0]
+
+    @torch.no_grad()
+    def predict_batch(self, samples: list[Sample], images: torch.Tensor, generation_config: dict) -> list[str]:
+        if len(samples) != len(images):
+            raise ValueError("Prediction needs one image per sample.")
+        if not samples:
+            return []
+        inputs = self.inputs([sample.prompt for sample in samples], images)
+        tokens = self.model.generate(**inputs, **generation_config)
+        if hasattr(tokens, "sequences"):
+            tokens = tokens.sequences
+        tokens = tokens[:, inputs["input_ids"].shape[1]:]
+        return self.processor.batch_decode(tokens, skip_special_tokens=True)
+
+
+# def load_fuyu_8b(checkpoint="adept/fuyu-8b", processor_checkpoint=None, device=None, dtype=None):
+#     if dtype is not None and dtype not in {"float16", "bfloat16", "float32"}:
+#         raise ValueError("Model dtype must be float16, bfloat16, or float32.")
+#     device = device or ("cuda:0" if torch.cuda.is_available() else "cpu")
+#     options = {"dtype": getattr(torch, dtype)} if dtype else {}
+#     processor = FuyuProcessor.from_pretrained(processor_checkpoint or checkpoint)
+#     model = FuyuForCausalLM.from_pretrained(checkpoint, **options).to(device)
+#     return FuyuAdapter(model, processor)
+
+# @ModelAdapterRegistry.register("model:llava-7b")
+# def load_llava_7b():
+#     model_id = 'llava-hf/llava-1.5-7b-hf'
+#     processor = AutoProcessor.from_pretrained(model_id)
+#     model = LlavaForConditionalGeneration.from_pretrained(model_id).to(DEVICE)
+#     return model, processor
 
