@@ -2,7 +2,7 @@ from google import genai
 from google.genai import types
 from PIL import Image
 from pydantic import BaseModel, Field
-from Evaluator import Evaluator
+from .Evaluator import Evaluator
 from abc import ABC
 
 
@@ -29,9 +29,19 @@ class LLMResponseNumeric(LLMResponse):
 # LLM judges with boolean responses
 class LLMResponseBool(LLMResponse):
     score: bool = Field(
-        description=("Boolean response produced by an LLM judge")
+        description=("Boolean response produced by an LLM judge.")
     )
 
+class JudgeResponse(BaseModel):
+    score: bool | float = Field(
+        description=("Numeric or boolean score produced by the LLM judge.")
+    )
+    reasoning: str = Field(
+        description=(
+            "A brief, evidence-based explanation citing the relevant parts of the "
+            "provided input or output. Do not provide private chain-of-thought."
+        )
+    )
 
 FORMATTING_INSTRUCTIONS = f"""
     The provided content uses these labels:
@@ -110,7 +120,13 @@ class LLMJudge(Evaluator, ABC):
         if verbose:
             print(f"[VERBOSE] Reasoning: {parsed_response.reasoning}")
 
-        return parsed_response.score
+        # Re-constructing the LLM response into one for the user
+        response = JudgeResponse(
+            score=parsed_response.score,
+            reasoning=parsed_response.reasoning,
+        )
+
+        return response
 
     def score_bool(
         self,
@@ -119,7 +135,7 @@ class LLMJudge(Evaluator, ABC):
         image_input: Image.Image | None = None,
         image_output: Image.Image | None = None,
         verbose: bool = False,
-    ) -> bool:
+    ) -> JudgeResponse:
         return self.score_generic(
             text_input,
             text_output,
@@ -136,7 +152,7 @@ class LLMJudge(Evaluator, ABC):
         image_input: Image.Image | None = None,
         image_output: Image.Image | None = None,
         verbose: bool = False,
-    ) -> float:
+    ) -> JudgeResponse:
         return self.score_generic(
             text_input,
             text_output,

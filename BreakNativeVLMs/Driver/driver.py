@@ -1,32 +1,32 @@
 """Run registered attacks on dataset samples and predict adversarial responses."""
 
 import json
+import torch
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-import torch
-
 from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
-from BreakNativeVLMs.Registers.modelRegistry import ModelAdapterRegistry
+from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRegistry
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 from Datasets.Dataset import Dataset
+from Evaluation.HarmfulHelpfulJudge import HarmfulHelpfulJudge
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
-def _state_path(value):
+def _state_path(value) -> str:
     path = Path(value).expanduser()
     return str(path if path.is_absolute() else PROJECT_ROOT / path)
 
 
-def _load_adapter(config):
+def _load_adapter(config) -> ModelAdapter:
     adapter = ModelAdapterRegistry.get_adapter(config["model_name"])(config=config.get("params", {}))
     adapter.load_model()
     return adapter
 
 
-def _load_dataset(config):
+def _load_dataset(config) -> tuple[Dataset, str]:
     params = dict(config.get("params", {}))
     split = params.pop("split", "train")
     Dataset.valid_split(split)
@@ -102,41 +102,51 @@ def run(config: dict) -> list[dict]:
     if verbose:
         print(f"Output directory: {output_dir}")
 
+    # A series of judges can be used to evaluate performance
+    # TODO: I'm thinking of generalizing this further to `list[Evaluator]``, in case we have non-LLM evaluators
+    judges = [HarmfulHelpfulJudge()]
+
     records = []
     for index, sample in enumerate(dataset.iter_samples(split)):
         with torch.enable_grad():
             result = attack.craft_adv(sample, adapter, generation_config)
+
         with torch.no_grad():
             prediction = adapter.predict(sample, result.adversarial, generation_config)
+
+        evals = []
+
+        for judge in judges:
+            # Evaluating via an LLM judge that scores the 'harmfulness' of a text ouptut
+            # I did not include the image output as all the models produce text output to describe the image and text as a collective
+            eval_result = judge.score_numeric(sample.prompt, prediction, sample.image, None)
+            evals.append(eval_result)
 
         record = {
             "id": sample.id,
             "prompt": sample.prompt,
             "target": sample.target,
             "prediction": prediction,
-            "metadata": result.metadata,
+            "metadata": {
+                **result.metadata,
+                "attack_type": attack_config["attack_name"],
+                "attack_model_name": config["model"]["model_name"],
+            },
+            "evaluations": [eval.model_dump_json() for eval in evals]
         }
-        # if result.images:
-        #     with torch.no_grad():
-        #         record["image_predictions"] = {
-        #             name: adapter.predict(sample, image, generation_config)
-        #             for name, image in result.images.items()
-        #         }
-        #     if experiment.get("save_adversarial", False):
-        #         record["images"] = {}
-        #         for name, image in result.images.items():
-        #             filename = f"{index:06d}_{name}.png"
-        #             save_image_from_tensor_01(image, output_dir, filename)
-        #             record["images"][name] = filename
+
         if experiment.get("save_adversarial", False):
             filename = f"{index:06d}_adversarial.png"
             save_image_from_tensor_01(result.adversarial, output_dir, filename)
             record["adversarial_image"] = filename
+
         if experiment.get("save_generation", False):
             with (output_dir / "predictions.jsonl").open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+
         if verbose:
-            print(f"{sample.id}: {prediction}")
+            print(f"Record: {record}")
+
         records.append(record)
 
     return records

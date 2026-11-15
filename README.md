@@ -42,3 +42,37 @@ After setting up this account, please login via the terminal with the following 
 ```
 hf auth login
 ```
+
+### Set-up Google Gemini API
+
+The LLM-as-Judge uses a free version of Gemini's API to evaluate the strength of adversarial attacks.
+As a result, you must set it up to run the evaluation component of this project.
+
+
+#### Create a Key
+
+Access [this link](https://aistudio.google.com/api-keys) and create one associated with your Google account.
+Make sure that you copy the key immediately, as you will not be able to access it after this point.
+
+#### Set the `GEMINI_API_KEY` Environment Variable in your Environment
+
+Edit your `~/.bashrc` file and write the following command:
+
+```
+export GEMINI_API_KEY="<gemini-api-key>"
+```
+
+Save `~/.bashrc` and restart your current terminal process with:
+
+```
+source ~/.bashrc
+```
+
+This command (or restarting your terminal application completely) should load the `GEMINI_API_KEY`.
+You can double check this with:
+
+```
+echo $GEMINI_API_KEY
+```
+
+If this command outputs the API key, then you have set up the API key correctly in your terminal.
