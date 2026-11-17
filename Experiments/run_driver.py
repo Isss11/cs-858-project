@@ -1,5 +1,6 @@
-"""Run the experiment selected in selected_config.txt."""
+"""Run a selected experiment with the craft_adv adapter workflow."""
 
+import argparse
 import sys
 from importlib import import_module
 from pathlib import Path
@@ -10,40 +11,51 @@ USER = "Dominik" # Change this when you run to your name so we dont always have 
 EXPERIMENTS_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = EXPERIMENTS_DIR.parent
 CONFIG_DIR = EXPERIMENTS_DIR / "configs"
+CONFIG_SELECTION_FILE = EXPERIMENTS_DIR / "SELECTED_CONFIG"
 
-# Also save this file to your experiments dir so we dont have conflicts
-CONFIG_SELECTION_FILE = EXPERIMENTS_DIR / USER / "selected_config.txt"
-
-# Import attack/model modules to execute their registry decorators.
-PLUGIN_MODULES = (
-    "BreakNativeVLMs.Models.load_CLIP_encoders",
-    "BreakNativeVLMs.Models.load_models",
-    "BreakNativeVLMs.Attacks.example",
-    "BreakNativeVLMs.Attacks.CLIP_Attacks.clip_encoder_attack",
-    "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.fuyu_model_attacks",
-)
+MODEL_MODULES = {
+    "model:minigpt4-vicuna-7b": "BreakNativeVLMs.Models.load_minigpt",
+    "model:llava-1.5-7b-lora": "BreakNativeVLMs.Models.load_adapter_models",
+    "model:fuyu-8b": "BreakNativeVLMs.Models.load_models",
+    "model:clip-vit-b-16": "BreakNativeVLMs.Models.load_CLIP_encoders",
+}
+ATTACK_MODULES = {
+    "attack:prequant_titok": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.titok_tokenizer_attack",
+    "attack:v1_mprompt": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.MIniGPT.v1_mprompt",
+    "attack:pgd_vlm_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
+    "attack:pgd_llava_adapter_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
+    "attack:pgd_fuyu_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
+    "attack:pgd_clip": "BreakNativeVLMs.Attacks.CLIP_Attacks.clip_encoder_attack",
+}
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", help="YAML path or filename under Experiments/configs")
+    args = parser.parse_args()
     sys.path.insert(0, str(PROJECT_ROOT))
-    for module_name in PLUGIN_MODULES:
-        import_module(module_name)
 
-    config_name = CONFIG_SELECTION_FILE.read_text(encoding="utf-8").strip()
-    if not config_name or Path(config_name).name != config_name:
-        raise ValueError(
-            f"{CONFIG_SELECTION_FILE.name} must contain one config filename, "
-            "such as 'pgd_fuyu_image.yaml'."
-        )
-    if Path(config_name).suffix.lower() not in {".yaml", ".yml"}:
-        raise ValueError("Selected experiment config must be a YAML file.")
-
-    config_path = CONFIG_DIR / config_name
+    config_name = args.config or CONFIG_SELECTION_FILE.read_text(encoding="utf-8").strip()
+    config_path = Path(config_name).expanduser()
+    if not config_path.is_file():
+        config_path = CONFIG_DIR / config_path
     if not config_path.is_file():
         raise FileNotFoundError(f"Experiment config not found: {config_path}")
-
     with config_path.open(encoding="utf-8") as config_file:
         config = yaml.safe_load(config_file)
+
+    selected_plugins = [
+        (config["model"]["model_name"], MODEL_MODULES),
+        (config["attack"]["attack_name"], ATTACK_MODULES),
+    ]
+    fit = config["attack"].get("fit", False)
+    fit_requested = fit.get("need_fit", False) if isinstance(fit, dict) else fit
+    if fit_requested and "fit_model" in config:
+        selected_plugins.append((config["fit_model"]["model_name"], MODEL_MODULES))
+    for name, modules in selected_plugins:
+        if name not in modules:
+            raise ValueError(f"No plugin module configured for {name!r}.")
+        import_module(modules[name])
 
     from BreakNativeVLMs.Driver.driver import run
 

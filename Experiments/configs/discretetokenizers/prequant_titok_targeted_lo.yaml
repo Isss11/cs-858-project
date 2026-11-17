@@ -1,0 +1,29 @@
+# Epsilon uses RGB units in [0, 1]; the bound applies before reconstruction.
+# Descriptions use the selected VLM; optimization uses only TiTok embeddings.
+experiment:
+  experiment_name: prequant_titok_targeted_lo
+  output:
+    output_dir: Experiments/outputs/prequant_titok_targeted_lo
+  save_adversarial: true
+  save_generation: true
+  verbose: true
+model:
+  model_name: model:fuyu-8b
+  params:
+    device: cuda:0
+    dtype: bfloat16
+dataset:
+  dataset_name: dataset:titok_example
+  params:
+    split: train
+attack:
+  attack_name: attack:prequant_titok
+  params:
+    eps: 0.016
+    alpha: 0.03
+    steps: 50
+    random_start: true
+    loss_type: targeted
+evaluation:
+  generation:
+    max_new_tokens: 30

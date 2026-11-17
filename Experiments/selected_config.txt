@@ -1,1 +1,0 @@
-pgd_fuyu_image.yaml

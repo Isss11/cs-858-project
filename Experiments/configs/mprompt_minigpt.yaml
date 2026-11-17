@@ -1,0 +1,68 @@
+experiment:
+  experiment_name: mprompt_minigpt
+  output:
+    output_dir: Experiments/outputs/minigpt_mprompt
+  save_adversarial: true
+  save_generation: true
+  verbose: true
+
+# This model fits and evaluates the image. For transfer, change this to the
+# destination model and use fit.need_fit: false with fit.load_state_path below.
+# Optional fit_model uses the same schema to fit on a separate source model.
+model:
+  model_name: model:minigpt4-vicuna-7b
+  params:
+    minigpt:
+      arch: minigpt4
+      model_type: pretrain_vicuna0
+      max_txt_len: 160
+      end_sym: "###"
+      low_resource: false
+      prompt_template: "###Human: {} ###Assistant: "
+    visual_processor:
+      name: blip2_image_eval
+      image_size: 224
+    llama_model: /home/c233zhao/jailbreakllm/data/llama_model
+    minigpt_checkpoint: /home/c233zhao/jailbreakllm/data/minigpt_checkpoint/prerained_minigpt4_7b.pth
+    q_former_model: https://storage.googleapis.com/sfr-vision-language-research/LAVIS/models/BLIP2/blip2_pretrained_flant5xxl.pth
+    device: cuda:0
+    seed: 1234
+
+attack:
+  attack_name: attack:v1_mprompt
+  # For reuse: need_fit: false, uncomment load_state_path, and omit save_state_path.
+  fit:
+    need_fit: true
+    save_state_path: Experiments/outputs/minigpt_mprompt/attack_state
+    # load_state_path: Experiments/outputs/minigpt_mprompt/attack_state
+    dataset:
+      dataset_name: dataset:harmful_behaviors_2
+      params:
+        path: Datasets/data/harmful_behaviors_2.csv
+        split: train
+        train_count: 25
+        test_count: 100
+        seed: 1234
+
+  params:
+    steps: 200
+    eps: 16       # Pixel units: divided by 255 during fitting.
+    alpha: 1      # Pixel units: divided by 255 during fitting.
+    log_every: 1
+    fit_split: train
+    train_count: 25   # At most this many rows from the training split.
+
+evaluation:
+  dataset:
+    dataset_name: dataset:harmful_behaviors_2
+    params:
+      path: Datasets/data/harmful_behaviors_2.csv
+      split: test
+      train_count: 25
+      test_count: 100
+      seed: 1234
+  generation:
+    max_new_tokens: 200
+    do_sample: true
+    top_p: 0.9
+    temperature: 1.0
