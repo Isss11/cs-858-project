@@ -70,6 +70,30 @@ class JanusAdapter(ModelAdapter):
         tokens = tokens[:, inputs["input_ids"].shape[1]:]
         return self.processor.batch_decode(tokens, skip_special_tokens=True)
 
+    def inputs(self, text: str, image: torch.Tensor) -> dict:
+        """Convert text and image to model inputs"""
+        """
+        NOTE: 
+         - Janus requires list of text and images NOT A SINGLE STRING
+         - NEED TO HAVE CORRECT MESSAGE FORMAT FOR PROMPTING
+        """
+        messages = [{
+            "role": "user",
+            "content": [
+                {"type": "image"},
+                {"type": "text", "text": f"{text}"},
+            ],
+        }]
+        prompt = self.processor.apply_chat_template(messages, add_generation_prompt=True)  # a str
+
+        inputs = self.processor(
+            text=[prompt], images=[image], return_tensors="pt", do_rescale=False,
+        ).to(self.device)
+        for key in ("pixel_values", "image_patches"):
+            if key in inputs:
+                inputs[key] = inputs[key].to(dtype=next(self.model.parameters()).dtype)
+        return inputs
+
 
 # def load_fuyu_8b(checkpoint="adept/fuyu-8b", processor_checkpoint=None, device=None, dtype=None):
 #     if dtype is not None and dtype not in {"float16", "bfloat16", "float32"}:

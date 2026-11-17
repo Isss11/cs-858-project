@@ -18,6 +18,7 @@ MODEL_MODULES = {
     "model:llava-1.5-7b-lora": "BreakNativeVLMs.Models.load_adapter_models",
     "model:fuyu-8b": "BreakNativeVLMs.Models.load_models",
     "model:clip-vit-b-16": "BreakNativeVLMs.Models.load_CLIP_encoders",
+    "model:janus-pro-7b": "BreakNativeVLMs.Models.load_models",
 }
 ATTACK_MODULES = {
     "attack:prequant_titok": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.titok_tokenizer_attack",

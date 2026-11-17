@@ -20,7 +20,7 @@ attack:
   params:
     loss_type: targeted
     eps: 1 #0.03
-    alpha: 0.008
+    alpha: 0.025 #0.008
     steps: 300 #50
     random_start: true
     image_dim: 256
