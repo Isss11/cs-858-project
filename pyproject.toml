@@ -38,4 +38,5 @@ dependencies = [
     "torchvision>=0.21",
     "tqdm>=4.66",
     "google-genai>=3.0.0",
+    "google>=3.0.0",
 ]

@@ -22,6 +22,7 @@ class PGD_VLM_Image_Attack(BaseAttack):
         self.random_start = self.config.get("random_start", True)
         self.image_dim = self.config.get("image_dim", None)
         self.loss_type = self.config.get("loss_type", "untargeted:pseudo_label")
+        self.only_top_grads = self.config.get("only_top_grads", 0.2)
         if self.loss_type not in LOSS_TYPES:
             raise ValueError(f"Unknown loss_type: {self.loss_type}")
 
@@ -53,6 +54,7 @@ class PGD_VLM_Image_Attack(BaseAttack):
         x_adv = image_pgd(
             loss_fn=objective, x=x_orig, eps=self.eps, alpha=self.alpha,
             steps=self.steps, target=response, random_start=self.random_start,
+            only_top_grads=self.only_top_grads
         )
         return AttackResult(
             adversarial=x_adv, original=x_orig,

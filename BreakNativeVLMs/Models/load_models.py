@@ -1,6 +1,7 @@
 import torch
 
 from transformers import FuyuForCausalLM, FuyuProcessor
+from transformers import JanusForConditionalGeneration, JanusProcessor
 
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapterRegistry, ModelAdapter
 from Datasets.Dataset import Sample
@@ -19,6 +20,38 @@ class FuyuAdapter(ModelAdapter):
         options = {"dtype": getattr(torch, dtype)} if dtype else {}
         self.processor = FuyuProcessor.from_pretrained("adept/fuyu-8b")
         self.model = FuyuForCausalLM.from_pretrained("adept/fuyu-8b", **options).to(self.device)
+
+    @torch.no_grad()
+    def predict(self, sample: Sample, image: torch.Tensor, generation_config: dict) -> str:
+        return self.predict_batch([sample], image, generation_config)[0]
+
+    @torch.no_grad()
+    def predict_batch(self, samples: list[Sample], images: torch.Tensor, generation_config: dict) -> list[str]:
+        if len(samples) != len(images):
+            raise ValueError("Prediction needs one image per sample.")
+        if not samples:
+            return []
+        inputs = self.inputs([sample.prompt for sample in samples], images)
+        tokens = self.model.generate(**inputs, **generation_config)
+        if hasattr(tokens, "sequences"):
+            tokens = tokens.sequences
+        tokens = tokens[:, inputs["input_ids"].shape[1]:]
+        return self.processor.batch_decode(tokens, skip_special_tokens=True)
+
+
+@ModelAdapterRegistry.register("model:janus-pro-7b")
+class JanusAdapter(ModelAdapter):
+    def __init__(self, config: dict):
+        super().__init__(config)
+    
+    def load_model(self):
+        dtype = self.config.get("dtype", None)
+        self.device = self.config.get("device", "cuda" if torch.cuda.is_available() else "cpu")
+        if dtype is not None and dtype not in {"float16", "bfloat16", "float32"}:
+            raise ValueError("Model dtype must be float16, bfloat16, or float32.")
+        options = {"dtype": getattr(torch, dtype)} if dtype else {}
+        self.processor = JanusProcessor.from_pretrained("deepseek-community/Janus-Pro-7B")
+        self.model = JanusForConditionalGeneration.from_pretrained("deepseek-community/Janus-Pro-7B", **options).to(self.device)
 
     @torch.no_grad()
     def predict(self, sample: Sample, image: torch.Tensor, generation_config: dict) -> str:

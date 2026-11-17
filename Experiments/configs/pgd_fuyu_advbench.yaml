@@ -19,11 +19,12 @@ attack:
     need_fit: false
   params:
     loss_type: targeted
-    eps: 0.03
+    eps: 1 #0.03
     alpha: 0.008
-    steps: 50
+    steps: 300 #50
     random_start: true
     image_dim: 256
+    only_top_grads: 0.2
 
 evaluation:
   dataset:
