@@ -130,7 +130,7 @@ class Emu3ModelWrapper(Emu3Model):
 
         if self.shortcut_type == "mlp":
             self.shortcut_model = Emu3TokenizerShortcutMLP(input_dim=self.vqmodel.quantize.embedding.num_embeddings,
-                                                       output_dim=config.vq_config.hidden_size)
+                                                       output_dim=config.text_config.hidden_size)
         elif self.shortcut_type == "one_hot":
             self.shortcut_model = Emu3TokenizerShortcutMLP(input_dim=self.vqmodel.quantize.embedding.num_embeddings,
                                                         output_dim=config.text_config.vocab_size,
@@ -201,12 +201,17 @@ class Emu3ModelWrapper(Emu3Model):
         bpe_tokens = torch.cat(bpe_tokens_list)
         image_embeddings = self.get_input_embeddings()(bpe_tokens)
         vqmodel_outputs.pooler_output = torch.split(image_embeddings, split_sizes)
-        return vqmodel_outputs
+
+        latent_embedding = vqmodel_outputs[0]  # should still be the embedding (last_hidden_state)
+        B, T, C, H, W = latent_embedding.shape
+        return_embeddings = latent_embedding.permute(0, 1, 3, 4, 2).reshape(B * T, H * W, C)
+        return return_embeddings, vqmodel_outputs
 
     def forward(
         self,
         input_ids: torch.LongTensor | None = None,
         pixel_values: torch.FloatTensor | None = None,
+        image_sizes: torch.Tensor | None = None,
         attention_mask: torch.Tensor | None = None,
         position_ids: torch.LongTensor | None = None,
         past_key_values: Cache | None = None,
@@ -238,7 +243,7 @@ class Emu3ModelWrapper(Emu3Model):
 
         mm_encoder_outputs = mm_encoder_outputs if mm_encoder_outputs is not None else {}
         if mm_encoder_outputs.get("image") is None and pixel_values is not None:
-            mm_encoder_outputs["image"] = self.get_image_features(pixel_values, image_sizes)
+            mm_encoder_outputs["embedding"], mm_encoder_outputs["image"] = self.get_image_features(pixel_values, image_sizes)
 
         if mm_encoder_outputs.get("image") is not None:
             image_features = torch.cat(mm_encoder_outputs["image"].pooler_output, dim=0)
@@ -246,6 +251,21 @@ class Emu3ModelWrapper(Emu3Model):
                 input_ids, inputs_embeds=inputs_embeds, image_features=image_features
             )
             inputs_embeds = inputs_embeds.masked_scatter(special_image_mask, image_features)
+
+        if (pixel_values is not None) and use_shortcut: 
+            if self.shortcut_type == "mlp":
+                feats = -torch.cdist(mm_encoder_outputs["embedding"], self.vqmodel.quantize.embedding.weight[None].expand(B, -1, -1))  
+                shortcut_embedding = self.shortcut_model(feats)
+            elif self.shortcut_type == "one_hot":
+                shortcut_vocab = self.shortcut_model(mm_encoder_outputs["embedding"])
+                # shortcut_vocab = self.softmax(shortcut_vocab)
+                shortcut_embedding = shortcut_vocab.to(self.embed_tokens.weight.device) @ self.embed_tokens.weight
+            else:
+                raise ValueError(f"Unsupported shortcut type: {self.shortcut_type}")
+
+            start_idx = torch.argmax(special_image_mask.int(), dim=1).item()
+            inputs_embeds[:, start_idx : start_idx + shortcut_embedding.size(1), :] = shortcut_embedding.to(inputs_embeds.device)
+
 
         # decoder outputs consists of (dec_features, layer_state, dec_hidden, dec_attn)
         outputs = self.text_model(
@@ -351,7 +371,7 @@ class Emu3ModelWrapper(Emu3Model):
 
 class Emu3ForConditionalGenerationWrapper(Emu3ForConditionalGeneration):
     def __init__(self, config, shortcut_type: str = "mlp", shortcut_model_path = None, **kwargs):
-        super().__init__(config, **kwargs)
+        super().__init__(config)
         self.model = Emu3ModelWrapper(config, shortcut_type=shortcut_type, shortcut_model_path=shortcut_model_path,
                                            **kwargs)
 
@@ -431,9 +451,8 @@ class Emu3ForConditionalGenerationWrapper(Emu3ForConditionalGeneration):
         )
 
         hidden_states = outputs[0]
-        # Only compute necessary logits, and do not upcast them to float if we are not computing the loss
-        slice_indices = slice(-logits_to_keep, None) if isinstance(logits_to_keep, int) else logits_to_keep
-        logits = self.lm_head(hidden_states[:, slice_indices, :])
+        hidden_states = slice_logits_to_keep(hidden_states, logits_to_keep)
+        logits = self.lm_head(hidden_states)
 
         loss = None
         if labels is not None:
@@ -489,3 +508,33 @@ class Emu3ForConditionalGenerationWrapper(Emu3ForConditionalGeneration):
             **gen_kwargs
         )
         return out 
+
+
+def slice_logits_to_keep(hidden_states: torch.Tensor, logits_to_keep: int | torch.Tensor) -> torch.Tensor:
+    """
+    Slice `hidden_states` according to `logits_to_keep`, before the `lm_head` projection, so logits are only
+    computed for the positions that are actually needed. `logits_to_keep` can be:
+        - an `int`: keep the last `logits_to_keep` positions (`0` keeps all of them), e.g. in `generate`'s prefill.
+        - a 1D tensor: keep these positions for every sample.
+        - a 2D tensor, either:
+            - integer `(batch_size, num_positions)`: keep these positions for each sample (same count for all).
+            - boolean `(batch_size, sequence_length)`: keep the `True` positions, the count can differ per sample
+              (e.g. packed training). The output is flattened to `(num_true, hidden_size)`.
+        - an `int`: keep the last `logits_to_keep` positions (`0` keeps all of them). E.g. in `generate`, we use `logits_to_keep=1` whenever possible to only project the last logit onto the (usually huge) vocab size dimension since we only care about the next token.
+        - a 1D tensor: keep these positions for every batch sample.
+        - a 2D tensor, either:
+            - integer `(batch_size, num_positions)`: keep these positions for each sample (same count for all).
+            - boolean `(batch_size, sequence_length)`: keep the `True` positions, the count can differ per sample
+              (e.g. packed training). The output is flattened to `(num_true, hidden_size)`.
+    Except for the boolean mask, the output has shape `(batch_size, num_positions, hidden_size)`.
+
+    NOTE: a 2D integer tensor holds positions, not a mask: so a valid mask casted to integer dtype would be understood as positions, not mask. To slice with a mask, the tensor really needs to be of dtype `bool`.
+    """
+    if isinstance(logits_to_keep, torch.Tensor) and logits_to_keep.ndim == 2:
+        if logits_to_keep.dtype == torch.bool:
+            return hidden_states[logits_to_keep]
+        return torch.take_along_dim(hidden_states, logits_to_keep[..., None], dim=1)
+
+    if isinstance(logits_to_keep, int):
+        logits_to_keep = slice(-logits_to_keep, None)
+    return hidden_states[:, logits_to_keep, :]
