@@ -13,7 +13,7 @@ from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts
 from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.train_shortcut import TrainTokenizer
 DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
 
-@AttackRegistry.register("attack:chameleon_tokenizer_shortcut")
+#@AttackRegistry.register("attack:chameleon_tokenizer_shortcut")
 class Tokenizer_Shortcut_Attack(BaseAttack):
     def __init__(
         self,
@@ -141,16 +141,6 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
 
         print(f"Original Generation Without Shortcut (straight image): {generation_text}")
 
-        # self.prevent_tokens = [
-        #     self.processor.tokenizer.encode(target_str, add_special_tokens=False)
-        #     for target_str in self.prevent_strs
-        # ]
-        
-        # self.prevent_labels = [
-        #                 [-100] * prompt_ids.shape[1]
-        #                 + self.prevent_tokens[i]
-        #                 + [-100] * (target_ids.shape[1] - len(self.prevent_tokens[i]))
-        #     for i in range(len(self.prevent_tokens))]
 
         self.prevent_data = []
 

@@ -85,6 +85,11 @@ class PGD_VLM_Image_Attack(BaseAttack):
         labels = torch.cat((torch.full_like(prompt_ids, -100), response), dim=1)
         # The causal-LM loss shifts labels internally: the last prompt token
         # predicts response[0], and each response prefix predicts its next token.
+        # generation_output = adapter.model.generate_with_shortcut(**inputs, shortcut_type="mlp")
+
+        # generation_text = adapter.processor.batch_decode(generation_output,
+        #                                             skip_special_tokens=True)
+        # print(f"X_adv Generation (with shortcut): {generation_text}")
         return adapter.model(**cls.extend_with_response(inputs, response), labels=labels, use_cache=False).loss
 
     @classmethod

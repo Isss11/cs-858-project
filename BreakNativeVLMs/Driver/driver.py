@@ -77,6 +77,15 @@ def run(config: dict) -> list[dict]:
     if load_path:
         attack.load_state(_state_path(load_path))
 
+
+    run_name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "_" + uuid4().hex[:8]
+    output_dir = output_root / run_name
+    output_dir.mkdir(parents=True, exist_ok=False)
+    attack.output_dir = output_dir
+    verbose = experiment.get("verbose", False)
+    if verbose:
+        print(f"Output directory: {output_dir}")
+
     adapter = None
     if fit_requested:
         fit_dataset = _load_dataset(fit_dataset_config)[0] if fit_dataset_config else dataset
@@ -94,13 +103,6 @@ def run(config: dict) -> list[dict]:
     if adapter is None:
         adapter = _load_adapter(config["model"])
 
-    run_name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "_" + uuid4().hex[:8]
-    output_dir = output_root / run_name
-    output_dir.mkdir(parents=True, exist_ok=False)
-    attack.output_dir = output_dir
-    verbose = experiment.get("verbose", False)
-    if verbose:
-        print(f"Output directory: {output_dir}")
 
     # A series of judges can be used to evaluate performance
     # TODO: I'm thinking of generalizing this further to `list[Evaluator]``, in case we have non-LLM evaluators

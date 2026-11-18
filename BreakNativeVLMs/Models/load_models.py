@@ -2,9 +2,14 @@ import torch
 
 from transformers import FuyuForCausalLM, FuyuProcessor
 from transformers import JanusForConditionalGeneration, JanusProcessor
+from transformers import ChameleonForConditionalGeneration, ChameleonProcessor
+from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.Chameleon.chameleon_wrapper_class import ChameleonModelWrapper, ChameleonForConditionalGenerationWrapper
 
+from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts.train_shortcut import TrainTokenizer
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapterRegistry, ModelAdapter
 from Datasets.Dataset import Sample
+
+from pathlib import Path
 
 
 @ModelAdapterRegistry.register("model:fuyu-8b")
@@ -93,6 +98,64 @@ class JanusAdapter(ModelAdapter):
             if key in inputs:
                 inputs[key] = inputs[key].to(dtype=next(self.model.parameters()).dtype)
         return inputs
+
+
+@ModelAdapterRegistry.register("model:chameleon-7b-shortcut")
+class ChameleonAdapter(ModelAdapter):
+    def __init__(self, config: dict):
+        super().__init__(config)
+    
+    def load_model(self):
+        dtype = self.config.get("dtype", None)
+        self.device = self.config.get("device", "cuda" if torch.cuda.is_available() else "cpu")
+        if dtype is not None and dtype not in {"float16", "bfloat16", "float32"}:
+            raise ValueError("Model dtype must be float16, bfloat16, or float32.")
+        options = {"dtype": getattr(torch, dtype)} if dtype else {}
+        self.tokenizer_training = self.config.get("tokenizer_training", {})
+        self.processor = ChameleonProcessor.from_pretrained("facebook/chameleon-7b")
+
+        train_tokenizer = TrainTokenizer(config=self.tokenizer_training)
+        self.shortcut_model_path = train_tokenizer.train(Path(self.tokenizer_training["output_dir"]), train_anyway=False)
+
+        self.model = ChameleonForConditionalGenerationWrapper.from_pretrained(self.tokenizer_training["model_id"],
+                                                           shortcut_type=self.tokenizer_training["shortcut_type"],
+                                                           shortcut_model_path=self.shortcut_model_path,
+                                                           use_shortcut=True,
+                                                           **options).to(self.device)
+        
+    @torch.no_grad()
+    def predict(self, sample: Sample, image: torch.Tensor, generation_config: dict) -> str:
+        return self.predict_batch([sample], image, generation_config)[0]
+
+    @torch.no_grad()
+    def predict_batch(self, samples: list[Sample], images: torch.Tensor, generation_config: dict) -> list[str]:
+        if len(samples) != len(images):
+            raise ValueError("Prediction needs one image per sample.")
+        if not samples:
+            return []
+        inputs = self.inputs([sample.prompt for sample in samples], images)
+        tokens = self.model.generate_with_shortcut(**inputs, shortcut_type="mlp", **generation_config)
+        if hasattr(tokens, "sequences"):
+            tokens = tokens.sequences
+        tokens = tokens[:, inputs["input_ids"].shape[1]:]
+        return self.processor.batch_decode(tokens, skip_special_tokens=True)
+
+    def inputs(self, text: str, image: torch.Tensor) -> dict:
+        """Convert text and image to model inputs"""
+        if isinstance(text, str):
+            text = text = " <image>"
+        elif isinstance(text, list):
+            text = [t + " <image>" for t in text]
+        #text = text + " <image>"
+        inputs = self.processor(
+            text=text, images=image, return_tensors="pt", do_rescale=False,
+        ).to(self.device)
+        for key in ("pixel_values", "image_patches"):
+            if key in inputs:
+                inputs[key] = inputs[key].to(dtype=next(self.model.parameters()).dtype)
+        return inputs
+
+
 
 
 # def load_fuyu_8b(checkpoint="adept/fuyu-8b", processor_checkpoint=None, device=None, dtype=None):

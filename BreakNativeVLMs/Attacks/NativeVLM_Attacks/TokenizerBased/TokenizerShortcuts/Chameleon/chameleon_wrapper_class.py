@@ -299,10 +299,11 @@ class ChameleonModelWrapper(ChameleonModel):
         )
 
 class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration):
-    def __init__(self, config, shortcut_type: str = "mlp", shortcut_model_path = None, **kwargs):
+    def __init__(self, config, shortcut_type: str = "mlp", shortcut_model_path = None, use_shortcut: bool = True, **kwargs):
         super().__init__(config, **kwargs)
+        self.use_shortcut = use_shortcut
         self.model = ChameleonModelWrapper(config, shortcut_type=shortcut_type, shortcut_model_path=shortcut_model_path,
-                                           **kwargs)
+                                           use_shortcut=use_shortcut, **kwargs)
 
     def forward(
         self,
@@ -359,7 +360,7 @@ class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration
             use_cache=use_cache,
             mm_encoder_outputs=mm_encoder_outputs,
             # additional params for the shortcut model
-            use_shortcut=use_shortcut,
+            use_shortcut=self.use_shortcut,
             output_vqembeds=output_vqembeds,
             **kwargs,
         )
@@ -383,7 +384,7 @@ class ChameleonForConditionalGenerationWrapper(ChameleonForConditionalGeneration
         if labels is not None:
             loss = self.loss_function(logits=logits, labels=labels, vocab_size=self.config.vocab_size, **kwargs)
 
-        if use_shortcut and output_vqembeds:
+        if self.use_shortcut and output_vqembeds:
             return (
                 CausalLMOutputWithPast(
                     loss=loss,
