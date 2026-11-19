@@ -37,4 +37,6 @@ dependencies = [
     "torchvision>=0.21",
     "tqdm>=4.66",
     "google-genai>=3.0.0",
+    "typed-argument-parser>=1.12.0",
+    "pytz>=2026.6",
 ]

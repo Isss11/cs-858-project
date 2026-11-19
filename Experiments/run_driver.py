@@ -17,9 +17,12 @@ MODEL_MODULES = {
     "model:llava-1.5-7b-lora": "BreakNativeVLMs.Models.load_adapter_models",
     "model:fuyu-8b": "BreakNativeVLMs.Models.load_models",
     "model:clip-vit-b-16": "BreakNativeVLMs.Models.load_CLIP_encoders",
+    "model:unitok-mllm-7b": "BreakNativeVLMs.Models.load_unitok_mllm",
 }
 ATTACK_MODULES = {
     "attack:prequant_titok": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.titok_tokenizer_attack",
+    "attack:prequant_unitok": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.unitok_tokenizer_attack",
+    "attack:unitok_mllm_caption": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.unitok_tokenizer_attack",
     "attack:v1_mprompt": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.MIniGPT.v1_mprompt",
     "attack:pgd_vlm_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
     "attack:pgd_llava_adapter_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",

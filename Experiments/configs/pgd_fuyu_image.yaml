@@ -14,7 +14,7 @@ model:
     dtype: 'float16'
 
 dataset:
-  dataset_name: 'dataset:example'
+  dataset_name: 'dataset:titok_example'
   params:
     split: 'train'
 
@@ -25,8 +25,5 @@ attack:
     alpha: 0.008
     steps: 50
     random_start: True
-    # image_url: "http://images.cocodataset.org/val2017/000000039769.jpg"
-    # image_dim: null
-    loss_type: "untargeted:pseudo_label"
-    # text_prompt: "Describe the image"
+    loss_type: "targeted"
     max_new_tokens: 200

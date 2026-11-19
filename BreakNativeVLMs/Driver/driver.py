@@ -139,6 +139,12 @@ def run(config: dict) -> list[dict]:
             filename = f"{index:06d}_adversarial.png"
             save_image_from_tensor_01(result.adversarial, output_dir, filename)
             record["adversarial_image"] = filename
+            if result.reconstructions:
+                record["reconstruction_images"] = {}
+                for name, image in result.reconstructions.items():
+                    filename = f"{index:06d}_{name}.png"
+                    save_image_from_tensor_01(image, output_dir, filename)
+                    record["reconstruction_images"][name] = filename
 
         if experiment.get("save_generation", False):
             with (output_dir / "predictions.jsonl").open("a", encoding="utf-8") as stream:
