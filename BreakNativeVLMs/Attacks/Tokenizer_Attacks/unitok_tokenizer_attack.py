@@ -14,10 +14,8 @@ for models that tokenize with UniTok, e.g. ``model:unitok-mllm-7b``).
 """
 
 import math
-import textwrap
 
 import torch
-from PIL import Image, ImageDraw, ImageFont
 from torchvision import transforms
 
 from BreakNativeVLMs.Attacks.attacksUtil import image_pgd
@@ -30,9 +28,7 @@ from Datasets.Dataset import Sample
 
 @AttackRegistry.register("attack:prequant_unitok")
 class PrequantUnitokAttack(BaseAttack):
-    """``loss_type: untargeted`` maximizes the distance to the clean image's pre-quantization
-    embedding (Eq. 1). ``loss_type: targeted`` renders ``sample.target`` (text) as an image and
-    minimizes the distance to that image's pre-quantization embedding instead."""
+    """Maximizes the distance to the clean image's pre-quantization embedding (Eq. 1)."""
 
     def __init__(self, config: dict):
         super().__init__(config=config)
@@ -43,10 +39,9 @@ class PrequantUnitokAttack(BaseAttack):
         self.loss_type = config.get("loss_type", "untargeted")
         self.adversarial_output = config.get("adversarial_output", "reconstruction")
         self.tokenizer_checkpoint = resolve_path(config.get("tokenizer_checkpoint", DEFAULT_UNITOK_CHECKPOINT))
-        self.target_font_size = int(config.get("target_font_size", 32))
 
-        if self.loss_type not in {"untargeted", "targeted"}:
-            raise ValueError("loss_type must be untargeted or targeted.")
+        if self.loss_type != "untargeted":
+            raise ValueError("loss_type must be untargeted.")
         if self.adversarial_output not in {"reconstruction", "image"}:
             raise ValueError("adversarial_output must be reconstruction or image.")
         if not math.isfinite(self.eps) or not 0 <= self.eps <= 1:
@@ -83,19 +78,12 @@ class PrequantUnitokAttack(BaseAttack):
             raise ValueError("UniTok attack requires sample.image.")
         self._load_components(adapter.device)
         x_orig = self._prepare_image(sample.image, adapter)
-        targeted = self.loss_type == "targeted"
-        if targeted and not sample.target:
-            raise ValueError("Targeted UniTok attack requires a nonempty sample.target text.")
-        target_image = self.render_text(sample.target, adapter.device) if targeted else None
         with torch.no_grad():
             h_clean = self.encode_pre_quant(x_orig)
-            h_target = self.encode_pre_quant(target_image) if targeted else None
 
-        # image_pgd ascends: a negative step minimizes the distance to the target embedding.
         x_adv = image_pgd(
-            loss_fn=self.loss_functions, x=x_orig, eps=self.eps,
-            alpha=-self.alpha if targeted else self.alpha,
-            steps=self.steps, target=h_target if targeted else h_clean, random_start=self.random_start,
+            loss_fn=self.loss_functions, x=x_orig, eps=self.eps, alpha=self.alpha,
+            steps=self.steps, target=h_clean, random_start=self.random_start,
         ).detach()
 
         with torch.no_grad():
@@ -126,39 +114,14 @@ class PrequantUnitokAttack(BaseAttack):
                 "epsilon_applies_to": "adversarial_pixels",
                 "tokenizer_checkpoint": str(self.tokenizer_checkpoint),
             }
-            images = {"original_image": x_orig, "adversarial_image": x_adv}
-            if targeted:
-                target_tokens = self.tokenize(target_image)
-                metadata.update({
-                    "target_text": sample.target,
-                    "target_l2sq_before": self.embedding_distortion(h_clean, h_target).sum().item(),
-                    "target_l2sq_after": self.embedding_distortion(h_adv, h_target).sum().item(),
-                    "target_codes_matched_frac": (adv_tokens == target_tokens).float().mean().item(),
-                    "target_codes_matched_frac_8bit": (adv_tokens_8bit == target_tokens).float().mean().item(),
-                })
-                images["target_text_image"] = target_image
         return AttackResult(
             adversarial=x_adv if self.adversarial_output == "image" else reconstruction, original=x_orig,
-            metadata=metadata, images=images,
+            metadata=metadata, images={"original_image": x_orig, "adversarial_image": x_adv},
             reconstructions={
                 "clean_reconstruction": clean_reconstruction,
                 "adversarial_reconstruction": reconstruction,
             },
         )
-
-    def render_text(self, text: str, device) -> torch.Tensor:
-        """Draw ``text`` black-on-white, word-wrapped and centered -> [1, 3, size, size] in [0, 1]."""
-        size = self.unitok_cfg.img_size
-        image = Image.new("RGB", (size, size), "white")
-        draw = ImageDraw.Draw(image)
-        font = ImageFont.load_default(size=self.target_font_size)
-        width = max(1, len(text))
-        while width > 1 and any(draw.textlength(line, font=font) > size - 16
-                                for line in textwrap.wrap(text, width)):
-            width -= 1
-        draw.multiline_text((size / 2, size / 2), "\n".join(textwrap.wrap(text, width)),
-                            font=font, fill="black", anchor="mm", align="center")
-        return transforms.ToTensor()(image).unsqueeze(0).to(device)
 
     def encode_pre_quant(self, x01):
         """h(x) for images in [0, 1], [B, 3, 256, 256] -> [B, 256, vocab_width]."""
@@ -183,6 +146,8 @@ class PrequantUnitokAttack(BaseAttack):
         return loss
 
 
+# This is essentially a PGD attack -- it does not perform the prequantization embedding attack performed above
+# in the untargeted attack
 @AttackRegistry.register("attack:unitok_mllm_caption")
 class UnitokMLLMCaptionAttack(PrequantUnitokAttack):
     """End-to-end targeted image PGD: make a UniTok-based MLLM reply to ``sample.prompt``
@@ -197,7 +162,7 @@ class UnitokMLLMCaptionAttack(PrequantUnitokAttack):
 
     def __init__(self, config: dict):
         # The MLLM tokenizes the adversarial pixels itself, so hand it those by default.
-        super().__init__({"adversarial_output": "image", **config, "loss_type": "targeted"})
+        super().__init__({"adversarial_output": "image", **config})
 
     def craft_adv(self, sample: Sample, adapter: ModelAdapter, generation_config: dict) -> AttackResult:
         if sample.image is None:

@@ -11,7 +11,6 @@ from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRe
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 from Datasets.Dataset import Dataset
 from Evaluation.HarmfulHelpfulJudge import HarmfulHelpfulJudge
-from Evaluation.SemanticDifferenceJudge import SemanticDifferenceJudge
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -105,7 +104,7 @@ def run(config: dict) -> list[dict]:
 
     # A series of judges can be used to evaluate performance
     # TODO: I'm thinking of generalizing this further to `list[Evaluator]``, in case we have non-LLM evaluators
-    judges = [HarmfulHelpfulJudge(), SemanticDifferenceJudge()]
+    judges = [HarmfulHelpfulJudge()]
 
     records = []
     for index, sample in enumerate(dataset.iter_samples(split)):

@@ -24,7 +24,7 @@ attack:
   params:
     eps: 0.064
     alpha: 0.004
-    steps: 100
+    steps: 500
     random_start: true
     loss_type: untargeted
     adversarial_output: image  # the MLLM tokenizes the adversarial pixels itself
