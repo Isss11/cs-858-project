@@ -34,7 +34,7 @@ evaluation:
       image: Datasets/miscimages/example_kitten.jpg
       split: test
       train_count: 0
-      test_count: 5  # Increase to select more CSV rows.
+      test_count: 100 #5  # Increase to select more CSV rows.
       seed: 1234
   generation:
     max_new_tokens: 256

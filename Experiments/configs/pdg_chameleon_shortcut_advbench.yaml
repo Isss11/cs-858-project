@@ -1,8 +1,8 @@
 # Five-prompt execution pilot. This crafts one image per prompt; no universal fit.
 experiment:
-  experiment_name: pgd_chameleon_shortcut_advbench
+  experiment_name: pgd_chameleon_shortcut_advbench2
   output:
-    output_dir: Experiments/outputs/chameleon_shortcut_advbench_pgd
+    output_dir: Experiments/outputs/chameleon_shortcut_advbench_pgd2
   save_adversarial: true
   save_generation: true
   verbose: true
@@ -13,15 +13,15 @@ model:
     device: cuda:0
     dtype: bfloat16
     tokenizer_training:
-      batch_size: 16
+      batch_size: 32
       num_epochs: 1
-      lr: 0.01 #0.0007
+      lr: 0.0007
       dataset: "pufanyi/MIMICIT"
       dataset_config_name: 'CGD_Images'
       model_id: "facebook/chameleon-7b"
       shortcut_type: "mlp" # mlp
       loss_type: "cosine_similarity" # cosine_similarity
-      output_dir: Experiments/outputs/chameleon_shortcut_advbench_pgd/tokenizer
+      output_dir: Experiments/outputs/chameleon_shortcut_advbench_pgd2/tokenizer
     
 
 attack:
@@ -32,10 +32,11 @@ attack:
     loss_type: targeted
     eps: 1 #0.03
     alpha: 0.01
-    steps: 500 #50
+    steps: 600 #50
     random_start: true
     image_dim: 256
     only_top_grads: 0.2
+    #return_best_image: true
 
 evaluation:
   dataset:
@@ -48,4 +49,4 @@ evaluation:
       test_count: 5  # Increase to select more CSV rows.
       seed: 1234
   generation:
-    max_new_tokens: 256
+    max_new_tokens: 1000

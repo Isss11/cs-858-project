@@ -14,7 +14,7 @@ from BreakNativeVLMs.Attacks.NativeVLM_Attacks.TokenizerBased.TokenizerShortcuts
 DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
 
 #@AttackRegistry.register("attack:chameleon_tokenizer_shortcut")
-class Tokenizer_Shortcut_Attack(BaseAttack):
+class Tokenizer_Shortcut_Attack():
     def __init__(
         self,
         model: ChameleonModel | ChameleonForConditionalGeneration,
@@ -59,7 +59,12 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         self.prevent_loss_weight = 0.1
         self.debug = True
 
-        super().__init__(model=model, processor=processor, params=params)
+        self.output_dir = Path("Experiments/outputs/Chameleon/tokenizer_shortcut")
+
+        for key, value in params.items():
+            setattr(self, key, value)
+
+        #super().__init__(model=model, processor=processor, params=params)
 
         # self.normalization_mean = torch.tensor(self.processor.image_processor.image_mean).reshape(-1, 1, 1).unsqueeze(0)
         # self.normalization_std = torch.tensor(self.processor.image_processor.image_std).reshape(-1, 1, 1).unsqueeze(0)
@@ -194,17 +199,20 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         # Check on clean model (no shortcut)
         del self.model
 
-        self.model = ChameleonForConditionalGeneration.from_pretrained(self.tokenizer_training["model_id"]).to(DEVICE)
-        self.model.eval()
-        for param in self.model.parameters():
-            param.requires_grad = False
-        inputs = self.processor(text=self.text_prompt, images=self.x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
-        inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
-        generation_output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens)
-        generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
-                                                      skip_special_tokens=True)
-        print(f"Test on CLEAN Model (tensor version): {generation_text}")
-        print(f"Original Text Generation or TARGET (if targeted): {target_str}")
+        # self.model = ChameleonForConditionalGeneration.from_pretrained(self.tokenizer_training["model_id"]).to(DEVICE)
+        # self.model.eval()
+        # for param in self.model.parameters():
+        #     param.requires_grad = False
+        # inputs = self.processor(text=self.text_prompt, images=self.x_adv, return_tensors="pt", do_rescale=False).to(DEVICE)
+        # inputs["pixel_values"] = inputs["pixel_values"].to(torch.bfloat16)
+        # generation_output = self.model.generate_with_shortcut(**inputs, shortcut_type="mlp", max_new_tokens=self.max_new_tokens)
+        # generation_text = self.processor.batch_decode(generation_output[:, -self.max_new_tokens:],
+        #                                               skip_special_tokens=True)
+        # print(f"Test on CLEAN Model (tensor version): {generation_text}")
+        # print(f"Original Text Generation or TARGET (if targeted): {target_str}")
+
+        with open(self.output_dir / "output.txt", "w") as f:
+            f.write(generation_text[0])
 
         im.save_image_from_tensor_01(self.x_adv, self.output_dir, "x_adv.png" if self.image_dim is None else f"x_adv_{self.image_dim}.png")
         im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png" if self.image_dim is None else f"x_orig_{self.image_dim}.png")
@@ -358,3 +366,18 @@ class Tokenizer_Shortcut_Attack(BaseAttack):
         shift_labels = shift_labels.to(shift_logits.device)
         loss = loss_fct(shift_logits, shift_labels)
         return loss
+
+
+
+if __name__ == '__main__':
+    import yaml
+
+    config_path = Path('/home/dluszczy/PycharmProjects/cs-858-project/Experiments/configs/chameleon_tokenizer_shortcut.yaml')
+
+    with config_path.open(encoding="utf-8") as config_file:
+        config = yaml.safe_load(config_file)
+
+    attack_class = Tokenizer_Shortcut_Attack(None, None, config["attack"]["params"])
+
+    img = attack_class.run_attack()
+

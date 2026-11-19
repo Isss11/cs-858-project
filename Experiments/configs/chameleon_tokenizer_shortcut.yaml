@@ -1,6 +1,6 @@
 output:
-  output_dir: Experiments/outputs/Chameleon/tokenizer_shortcut2
-  init_dir: True
+  output_dir: Experiments/outputs/Chameleon/tokenizer_shortcut
+  init_dir: False
 
 model: 'model:chameleon-7b'
 

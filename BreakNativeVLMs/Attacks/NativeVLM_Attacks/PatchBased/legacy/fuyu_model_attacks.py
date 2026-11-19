@@ -225,4 +225,3 @@ class PGD_CLIP_Attack(BaseAttack):
             # return loss
         else:
             raise ValueError("ERROR: loss_type given not recognized")
-
