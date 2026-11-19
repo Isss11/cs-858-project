@@ -22,7 +22,7 @@ dataset:
 attack:
   attack_name: attack:prequant_unitok
   params:
-    eps: 0.032
+    eps: 0.064
     alpha: 0.004
     steps: 100
     random_start: true
