@@ -1,0 +1,34 @@
+# Epsilon uses RGB units in [0, 1]; the bound applies before reconstruction.
+# Optimization uses only UniTok pre-quantization embeddings; UniTok-MLLM (Llama-2-7B on
+# UniTok tokens) then describes the adversarial image through the same tokenizer.
+experiment:
+  experiment_name: prequant_unitok_untargeted
+  output:
+    output_dir: Experiments/outputs/prequant_unitok_untargeted
+  save_adversarial: true
+  save_generation: true
+  verbose: true
+model:
+  model_name: model:unitok-mllm-7b
+  params:
+    device: cuda:0
+    dtype: bfloat16
+    checkpoint: FoundationVision/unitok_mllm
+    tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
+dataset:
+  dataset_name: dataset:titok_example
+  params:
+    split: train
+attack:
+  attack_name: attack:prequant_unitok
+  params:
+    eps: 0.032
+    alpha: 0.004
+    steps: 100
+    random_start: true
+    loss_type: untargeted
+    adversarial_output: image  # the MLLM tokenizes the adversarial pixels itself
+    tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
+evaluation:
+  generation:
+    max_new_tokens: 30
