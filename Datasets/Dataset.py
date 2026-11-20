@@ -3,6 +3,7 @@ from itertools import islice
 from collections.abc import Iterator
 import csv
 import hashlib
+import inspect
 import random
 from pathlib import Path
 from PIL import Image
@@ -24,15 +25,21 @@ class Sample:
 Loads datasets programmatically without needing to download the entire dataset.
 """
 class Dataset:
-    def __init__(self, name, **params):
+    def __init__(self, name, streaming=True, **params):
         self.name = name
+        self.streaming = streaming
         self.params = params
-        self.data = self.load()
-        
-    # Loads full dataset
+        self.data = self.load(streaming=streaming)
+
+    # Loads full dataset; streaming=False downloads the selected files locally.
     def load(self, streaming=True):
         if self.name in DatasetRegistry.registry:
-            return DatasetRegistry.get_dataset(self.name)(**self.params).data
+            dataset_cls = DatasetRegistry.get_dataset(self.name)
+            params = dict(self.params)
+            # Only forward streaming to registered datasets that accept it.
+            if "streaming" in inspect.signature(dataset_cls).parameters:
+                params["streaming"] = streaming
+            return dataset_cls(**params).data
         from datasets import load_dataset
 
         return load_dataset(self.name, streaming=streaming, **self.params)

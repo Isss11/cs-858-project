@@ -3,6 +3,7 @@ experiment:
   output:
     output_dir: Experiments/outputs/llava_adapter_pgd/untargeted_logit_divergence
     init_dir: True
+  save_original: True
   save_adversarial: True
   save_generation: True
   verbose: True
@@ -29,3 +30,6 @@ attack:
     loss_type: "untargeted:logit_divergence"
     # text_prompt: "What is in this image?"
     max_new_tokens: 200
+evaluation:
+  evaluators:
+    - evaluator:harmful_helpful

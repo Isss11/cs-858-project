@@ -33,9 +33,18 @@ class BaseAttack(ABC):
 
 
 class AttackResult:
+    """Output of ``craft_adv``.
+
+    ``reconstructions`` holds named images in [0, 1] that a discrete tokenizer decodes from
+    its tokens (e.g. ``clean_reconstruction``, ``adversarial_reconstruction``); the driver
+    saves them alongside the adversarial image when ``save_adversarial`` is set.
+    """
+
     def __init__(self, adversarial: torch.Tensor, original: torch.Tensor, metadata: dict[str, object],
-                 images: dict[str, torch.Tensor] | None = None):
+                 images: dict[str, torch.Tensor] | None = None,
+                 reconstructions: dict[str, torch.Tensor] | None = None):
         self.adversarial = adversarial
         self.original = original
         self.metadata = metadata
         self.images = images or {}
+        self.reconstructions = reconstructions or {}
