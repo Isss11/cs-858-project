@@ -27,6 +27,8 @@ attack:
     only_top_grads: 0.2
 
 evaluation:
+  evaluators:
+    - evaluator:harmful_helpful
   dataset:
     dataset_name: dataset:harmful_behaviors_2
     params:

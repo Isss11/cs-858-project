@@ -20,14 +20,22 @@ MODEL_MODULES = {
     "model:clip-vit-b-16": "BreakNativeVLMs.Models.load_CLIP_encoders",
     "model:janus-pro-7b": "BreakNativeVLMs.Models.load_models",
     "model:chameleon-7b-shortcut": "BreakNativeVLMs.Models.load_models",
+    "model:unitok-mllm-7b": "BreakNativeVLMs.Models.load_unitok_mllm",
 }
 ATTACK_MODULES = {
-    "attack:prequant_titok": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.titok_tokenizer_attack",
+    "attack:prequant_unitok": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.unitok_tokenizer_attack",
+    "attack:unitok_mllm_caption": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.unitok_tokenizer_attack",
     "attack:v1_mprompt": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.MIniGPT.v1_mprompt",
     "attack:pgd_vlm_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
     "attack:pgd_llava_adapter_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
     "attack:pgd_fuyu_image": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.PatchBased.vlm_image_attacks",
     "attack:pgd_clip": "BreakNativeVLMs.Attacks.CLIP_Attacks.clip_encoder_attack",
+}
+EVALUATOR_MODULES = {
+    "evaluator:harmful_helpful": "Evaluation.HarmfulHelpfulJudge",
+    "evaluator:clip_cosine": "Evaluation.CLIPCosine",
+    "evaluator:sem_sim": "Evaluation.SemSimJudge",
+    "evaluator:bertscore": "Evaluation.BERTScore",
 }
 
 
@@ -54,6 +62,10 @@ def main() -> None:
     fit_requested = fit.get("need_fit", False) if isinstance(fit, dict) else fit
     if fit_requested and "fit_model" in config:
         selected_plugins.append((config["fit_model"]["model_name"], MODEL_MODULES))
+    evaluator_names = config.get("evaluation", {}).get("evaluators") or []
+    if not isinstance(evaluator_names, list):
+        raise ValueError("evaluation.evaluators must be a list of registered evaluator names.")
+    selected_plugins.extend((name, EVALUATOR_MODULES) for name in evaluator_names)
     for name, modules in selected_plugins:
         if name not in modules:
             raise ValueError(f"No plugin module configured for {name!r}.")

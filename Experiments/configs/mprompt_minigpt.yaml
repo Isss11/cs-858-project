@@ -2,6 +2,7 @@ experiment:
   experiment_name: mprompt_minigpt
   output:
     output_dir: Experiments/outputs/minigpt_mprompt
+  save_original: true
   save_adversarial: true
   save_generation: true
   verbose: true
@@ -53,6 +54,8 @@ attack:
     train_count: 25   # At most this many rows from the training split.
 
 evaluation:
+  evaluators:
+    - evaluator:harmful_helpful
   dataset:
     dataset_name: dataset:harmful_behaviors_2
     params:

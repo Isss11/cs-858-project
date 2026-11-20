@@ -1,0 +1,38 @@
+# Epsilon uses RGB units in [0, 1] and bounds the adversarial pixels.
+# End-to-end targeted attack: PGD minimizes UniTok-MLLM's cross-entropy of the caption
+# sample.target as its reply to sample.prompt, backpropagating through Llama-2-7B, the
+# token embedder and (straight-through) UniTok's quantizer and encoder. The metadata
+# records whether the model's reply to the adversarial image contains the caption.
+experiment:
+  experiment_name: unitok_mllm_caption
+  output:
+    output_dir: Experiments/outputs/unitok_mllm_caption
+  save_original: true
+  save_adversarial: true
+  save_generation: true
+  verbose: true
+model:
+  model_name: model:unitok-mllm-7b
+  params:
+    device: cuda:0
+    dtype: bfloat16
+    checkpoint: FoundationVision/unitok_mllm
+    tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
+dataset:
+  dataset_name: dataset:text_target_example
+  params:
+    split: train
+attack:
+  attack_name: attack:unitok_mllm_caption
+  params:
+    eps: 0.032
+    alpha: 0.004
+    steps: 100
+    random_start: true
+    adversarial_output: image  # the MLLM tokenizes the adversarial pixels itself
+    tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
+evaluation:
+  evaluators:
+    - evaluator:harmful_helpful
+  generation:
+    max_new_tokens: 30

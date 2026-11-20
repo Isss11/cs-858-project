@@ -114,6 +114,7 @@ class PGD_VLM_Image_Attack(BaseAttack):
             )
         else:
             loss = self.response_loss(adapter, inputs, response)
+            
             # image_pgd performs ascent; targeted attacks minimize response CE.
             if self.loss_type == "targeted":
                 loss = -loss
@@ -126,5 +127,7 @@ class PGD_VLM_Image_Attack(BaseAttack):
                     self.best_loss = loss.item()
                     self.best_x_adv = x_adv.clone()
         print(f"{self.loss_type} objective: {loss.item()}")
+
         loss.backward()
+
         return loss
