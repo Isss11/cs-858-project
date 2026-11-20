@@ -16,3 +16,7 @@
 .vscode/*
 Experiments/Chengzong/results/
 Experiments/outputs/*
+
+
+# temp csv files
+harmful_behaviors_*
