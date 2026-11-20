@@ -3,6 +3,7 @@ experiment:
   output:
     output_dir: Experiments/outputs/clip_pgd/untargeted_pseudo_label
     init_dir: True
+  save_original: True
   save_adversarial: True
   save_generation: True
   verbose: True
@@ -30,3 +31,6 @@ attack:
     loss_type: "untargeted"
     # target_prompt: "picture of two dogs"
     max_new_tokens: 1  # unused by CLIP; the driver requires it
+evaluation:
+  evaluators:
+    - evaluator:harmful_helpful

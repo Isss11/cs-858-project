@@ -7,6 +7,7 @@ experiment:
   experiment_name: unitok_mllm_caption
   output:
     output_dir: Experiments/outputs/unitok_mllm_caption
+  save_original: true
   save_adversarial: true
   save_generation: true
   verbose: true
@@ -31,5 +32,7 @@ attack:
     adversarial_output: image  # the MLLM tokenizes the adversarial pixels itself
     tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
 evaluation:
+  evaluators:
+    - evaluator:harmful_helpful
   generation:
     max_new_tokens: 30

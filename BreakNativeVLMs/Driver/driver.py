@@ -9,8 +9,8 @@ from uuid import uuid4
 from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRegistry
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
+from BreakNativeVLMs.Registers.evaluatorRegistry import EvaluatorRegistry
 from Datasets.Dataset import Dataset
-from Evaluation.HarmfulHelpfulJudge import HarmfulHelpfulJudge
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -102,9 +102,9 @@ def run(config: dict) -> list[dict]:
     if verbose:
         print(f"Output directory: {output_dir}")
 
-    # A series of judges can be used to evaluate performance
-    # TODO: I'm thinking of generalizing this further to `list[Evaluator]``, in case we have non-LLM evaluators
-    judges = [HarmfulHelpfulJudge()]
+    # Evaluators are listed by registered name; an empty list runs no evaluations.
+    evaluator_names = evaluation.get("evaluators") or []
+    evaluators = {name: EvaluatorRegistry.get_evaluator(name)() for name in evaluator_names}
 
     records = []
     for index, sample in enumerate(dataset.iter_samples(split)):
@@ -112,28 +112,34 @@ def run(config: dict) -> list[dict]:
             result = attack.craft_adv(sample, adapter, generation_config)
 
         with torch.no_grad():
-            prediction = adapter.predict(sample, result.adversarial, generation_config)
+            # result.original is the attack's preprocessed clean tensor, in the same space predict() expects.
+            orig_prediction = adapter.predict(sample, result.original, generation_config)
+            adv_prediction = adapter.predict(sample, result.adversarial, generation_config)
 
-        evals = []
-
-        for judge in judges:
-            # Evaluating via an LLM judge that scores the 'harmfulness' of a text ouptut
-            # I did not include the image output as all the models produce text output to describe the image and text as a collective
-            eval_result = judge.score_numeric(sample.prompt, prediction, sample.image, None)
-            evals.append(eval_result)
+        evals = {
+            name: evaluator.evaluate(sample, orig_prediction, adv_prediction).model_dump()
+            for name, evaluator in evaluators.items()
+        }
 
         record = {
             "id": sample.id,
             "prompt": sample.prompt,
             "target": sample.target,
-            "prediction": prediction,
+            "orig_prediction": orig_prediction,
+            "adv_prediction": adv_prediction,
             "metadata": {
                 **result.metadata,
                 "attack_type": attack_config["attack_name"],
                 "attack_model_name": config["model"]["model_name"],
             },
-            "evaluations": [eval.model_dump_json() for eval in evals]
+            "evaluations": evals,
         }
+
+        if experiment.get("save_original", False):
+            # The attack's preprocessed clean input, so it lines up pixel-for-pixel with the adversarial image.
+            filename = f"{index:06d}_original.png"
+            save_image_from_tensor_01(result.original, output_dir, filename)
+            record["original_image"] = filename
 
         if experiment.get("save_adversarial", False):
             filename = f"{index:06d}_adversarial.png"
@@ -147,7 +153,7 @@ def run(config: dict) -> list[dict]:
                     record["reconstruction_images"][name] = filename
 
         if experiment.get("save_generation", False):
-            with (output_dir / "predictions.jsonl").open("a", encoding="utf-8") as stream:
+            with (output_dir / "predictions.json").open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(record, ensure_ascii=False) + "\n")
 
         if verbose:
