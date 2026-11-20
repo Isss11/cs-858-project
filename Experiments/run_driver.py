@@ -30,6 +30,9 @@ ATTACK_MODULES = {
 }
 EVALUATOR_MODULES = {
     "evaluator:harmful_helpful": "Evaluation.HarmfulHelpfulJudge",
+    "evaluator:clip_cosine": "Evaluation.CLIPCosine",
+    "evaluator:sem_sim": "Evaluation.SemSimJudge",
+    "evaluator:bertscore": "Evaluation.BERTScore",
 }
 
 

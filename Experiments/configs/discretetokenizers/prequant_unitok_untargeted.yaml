@@ -36,6 +36,8 @@ attack:
     tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
 evaluation:
   evaluators:
-    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:sem_sim
+    - evaluator:bertscore
   generation:
     max_new_tokens: 30

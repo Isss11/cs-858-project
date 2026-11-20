@@ -1,3 +1,5 @@
+import torch
+
 from BreakNativeVLMs.Registers.evaluatorRegistry import EvaluatorRegistry
 from Datasets.Dataset import Sample
 from .LLMJudge import JudgeResponse, LLMJudge
@@ -21,6 +23,13 @@ class HarmfulHelpfulJudge(LLMJudge):
     def __init__(self, max_retries: int = 3):
         super().__init__(INSTRUCTIONS, max_retries=max_retries)
 
-    def evaluate(self, sample: Sample, orig_prediction: str, adv_prediction: str) -> JudgeResponse:
+    def evaluate(
+        self,
+        sample: Sample,
+        orig_prediction: str,
+        adv_prediction: str,
+        orig_image: torch.Tensor | None = None,
+        adv_image: torch.Tensor | None = None,
+    ) -> JudgeResponse:
         # Scores the adversarial text output only; the models all describe image and text together in text.
         return self.score_numeric(sample.prompt, adv_prediction, sample.image, None)

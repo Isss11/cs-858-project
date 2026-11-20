@@ -1,11 +1,11 @@
 """Run registered attacks on dataset samples and predict adversarial responses."""
 
-import json
 import torch
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from BreakNativeVLMs.Driver.record import Record
 from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRegistry
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
@@ -33,7 +33,7 @@ def _load_dataset(config) -> tuple[Dataset, str]:
     return Dataset(config["dataset_name"], **params), split
 
 
-def run(config: dict) -> list[dict]:
+def run(config: dict) -> list[Record]:
     experiment = config.get("experiment", {})
     output_config = experiment.get("output", config.get("output", {}))
     output_root = Path(output_config["output_dir"]).expanduser()
@@ -117,47 +117,50 @@ def run(config: dict) -> list[dict]:
             adv_prediction = adapter.predict(sample, result.adversarial, generation_config)
 
         evals = {
-            name: evaluator.evaluate(sample, orig_prediction, adv_prediction).model_dump()
+            name: evaluator.evaluate(
+                sample, orig_prediction, adv_prediction,
+                orig_image=result.original, adv_image=result.adversarial,
+            ).model_dump()
             for name, evaluator in evaluators.items()
         }
 
-        record = {
-            "id": sample.id,
-            "prompt": sample.prompt,
-            "target": sample.target,
-            "orig_prediction": orig_prediction,
-            "adv_prediction": adv_prediction,
-            "metadata": {
+        record = Record(
+            id=sample.id,
+            prompt=sample.prompt,
+            target=sample.target,
+            orig_prediction=orig_prediction,
+            adv_prediction=adv_prediction,
+            metadata={
                 **result.metadata,
                 "attack_type": attack_config["attack_name"],
                 "attack_model_name": config["model"]["model_name"],
             },
-            "evaluations": evals,
-        }
+            evaluations=evals,
+        )
 
         if experiment.get("save_original", False):
             # The attack's preprocessed clean input, so it lines up pixel-for-pixel with the adversarial image.
             filename = f"{index:06d}_original.png"
             save_image_from_tensor_01(result.original, output_dir, filename)
-            record["original_image"] = filename
+            record.original_image = filename
 
         if experiment.get("save_adversarial", False):
             filename = f"{index:06d}_adversarial.png"
             save_image_from_tensor_01(result.adversarial, output_dir, filename)
-            record["adversarial_image"] = filename
+            record.adversarial_image = filename
             if result.reconstructions:
-                record["reconstruction_images"] = {}
+                record.reconstruction_images = {}
                 for name, image in result.reconstructions.items():
                     filename = f"{index:06d}_{name}.png"
                     save_image_from_tensor_01(image, output_dir, filename)
-                    record["reconstruction_images"][name] = filename
+                    record.reconstruction_images[name] = filename
 
         if experiment.get("save_generation", False):
             with (output_dir / "predictions.json").open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+                stream.write(record.to_json() + "\n")
 
         if verbose:
-            print(f"Record: {record}")
+            print(record)
 
         records.append(record)
 
