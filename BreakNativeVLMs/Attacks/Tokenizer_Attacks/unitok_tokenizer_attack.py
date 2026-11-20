@@ -9,7 +9,7 @@ where h_i is the i-th pre-quantization embedding, i.e. encoder -> quant_proj
 (shape [B, 256, vocab_width]), exactly what ``quantizer.f_to_idx`` receives.
 ``adversarial_output`` picks what is handed to the evaluated model:
 ``reconstruction`` (default; UniTok's decoding of the adversarial tokens, mirroring the
-TiTok attack, for VLMs that take pixels) or ``image`` (the adversarial pixels themselves,
+UniTok attack, for VLMs that take pixels) or ``image`` (the adversarial pixels themselves,
 for models that tokenize with UniTok, e.g. ``model:unitok-mllm-7b``).
 """
 
@@ -33,7 +33,7 @@ class PrequantUnitokAttack(BaseAttack):
     def __init__(self, config: dict):
         super().__init__(config=config)
         self.eps = float(config.get("eps", 8 / 255))
-        self.alpha = float(config.get("alpha", 1 / 255))
+        self.alpha = float(config.get("alpha", 0.004))
         self.steps = config.get("steps", 100)
         self.random_start = bool(config.get("random_start", True))
         self.loss_type = config.get("loss_type", "untargeted")
@@ -91,10 +91,12 @@ class PrequantUnitokAttack(BaseAttack):
             x_adv_8bit = x_adv.mul(255).round().div(255)
             h_adv = self.encode_pre_quant(x_adv)
             orig_tokens = self.tokenize(x_orig)        # [B, num_codebooks, 256]
+            
             adv_tokens = self.tokenize(x_adv)
             adv_tokens_8bit = self.tokenize(x_adv_8bit)
             clean_reconstruction = self.reconstruct(orig_tokens)
             reconstruction = self.reconstruct(adv_tokens)
+            
             changed = orig_tokens != adv_tokens
             changed_8bit = orig_tokens != adv_tokens_8bit
             metadata = {
@@ -126,6 +128,7 @@ class PrequantUnitokAttack(BaseAttack):
     def encode_pre_quant(self, x01):
         """h(x) for images in [0, 1], [B, 3, 256, 256] -> [B, 256, vocab_width]."""
         x = x01 * 2 - 1  # UniTok expects [-1, 1]
+        
         return self.unitok.quant_proj(self.unitok.encoder(x).float()).float()
 
     def tokenize(self, x01):

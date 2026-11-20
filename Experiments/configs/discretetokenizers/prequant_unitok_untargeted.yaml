@@ -16,7 +16,7 @@ model:
     checkpoint: FoundationVision/unitok_mllm
     tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
 dataset:
-  dataset_name: dataset:titok_example
+  dataset_name: dataset:unitok_example
   params:
     split: train
 attack:

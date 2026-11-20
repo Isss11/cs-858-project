@@ -20,7 +20,6 @@ MODEL_MODULES = {
     "model:unitok-mllm-7b": "BreakNativeVLMs.Models.load_unitok_mllm",
 }
 ATTACK_MODULES = {
-    "attack:prequant_titok": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.titok_tokenizer_attack",
     "attack:prequant_unitok": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.unitok_tokenizer_attack",
     "attack:unitok_mllm_caption": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.unitok_tokenizer_attack",
     "attack:v1_mprompt": "BreakNativeVLMs.Attacks.NativeVLM_Attacks.MIniGPT.v1_mprompt",
