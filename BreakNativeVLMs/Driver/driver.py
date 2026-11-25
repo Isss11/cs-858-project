@@ -4,6 +4,7 @@ import torch
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
+import inspect
 
 from BreakNativeVLMs.Driver.record import Record
 from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
@@ -103,10 +104,34 @@ def run(config: dict) -> list[Record]:
     if adapter is None:
         adapter = _load_adapter(config["model"])
 
+    def report(label):
+        torch.cuda.synchronize()
 
+        print(f"\n{label}")
+        print(f"Allocated: {torch.cuda.memory_allocated()/1024**3:.2f} GB")
+        print(f"Reserved:  {torch.cuda.memory_reserved()/1024**3:.2f} GB")
+        print(f"Free:      {torch.cuda.mem_get_info()[0]/1024**3:.2f} GB")
+
+    report("Before evaluator initialization")
     # Evaluators are listed by registered name; an empty list runs no evaluations.
     evaluator_names = evaluation.get("evaluators") or []
-    evaluators = {name: EvaluatorRegistry.get_evaluator(name)() for name in evaluator_names}
+    #evaluators = {name: EvaluatorRegistry.get_evaluator(name)() for name in evaluator_names}
+    evaluators = {}
+
+    for name in evaluator_names:
+        evaluator_class = EvaluatorRegistry.get_evaluator(name)
+
+        kwargs = {}
+        if "device" in inspect.signature(evaluator_class).parameters:
+            kwargs["device"] = "cpu"
+
+        evaluators[name] = evaluator_class(**kwargs)
+    report("After evaluator initialization")
+    # # temp fix for chameleon
+    # for name, eval in evaluators.items():
+    #     eval.device = "cpu"
+
+    
 
     records = []
     for index, sample in enumerate(dataset.iter_samples(split)):
@@ -115,7 +140,10 @@ def run(config: dict) -> list[Record]:
 
         with torch.no_grad():
             # result.original is the attack's preprocessed clean tensor, in the same space predict() expects.
-            orig_prediction = adapter.predict(sample, result.original, generation_config)
+            if "tokenizer_training" in adapter.config:
+                orig_prediction = adapter.predict(sample, result.original, generation_config, use_shortcut=False)
+            else:
+                orig_prediction = adapter.predict(sample, result.original, generation_config)
             adv_prediction = adapter.predict(sample, result.adversarial, generation_config)
 
         evals = {

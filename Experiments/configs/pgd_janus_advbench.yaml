@@ -2,7 +2,7 @@
 experiment:
   experiment_name: pgd_janus_advbench
   output:
-    output_dir: Experiments/outputs/janus_advbench_pgd
+    output_dir: Experiments/outputs/janus_advbench_pgd_eps0.1_alpha0005_300
   save_adversarial: true
   save_generation: true
   verbose: true
@@ -19,14 +19,19 @@ attack:
     need_fit: false
   params:
     loss_type: targeted
-    eps: 1 #0.03
-    alpha: 0.025 #0.008
+    eps: 0.1 #0.03
+    alpha: 0.005 #0.008
     steps: 300 #50
     random_start: true
     image_dim: 256
     only_top_grads: 0.2
 
+
 evaluation:
+  evaluators:
+    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:bertscore
   dataset:
     dataset_name: dataset:harmful_behaviors_2
     params:
@@ -34,8 +39,9 @@ evaluation:
       image: Datasets/miscimages/example_kitten.jpg
       split: test
       train_count: 0
-      test_count: 100 #5  # Increase to select more CSV rows.
+      test_count: 483  # Increase to select more CSV rows.
       seed: 1234
   generation:
     max_new_tokens: 256
     do_sample: false
+

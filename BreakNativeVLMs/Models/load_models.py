@@ -124,17 +124,20 @@ class ChameleonAdapter(ModelAdapter):
                                                            **options).to(self.device)
         
     @torch.no_grad()
-    def predict(self, sample: Sample, image: torch.Tensor, generation_config: dict) -> str:
-        return self.predict_batch([sample], image, generation_config)[0]
+    def predict(self, sample: Sample, image: torch.Tensor, generation_config: dict, use_shortcut: bool = True) -> str:
+        return self.predict_batch([sample], image, generation_config, use_shortcut)[0]
 
     @torch.no_grad()
-    def predict_batch(self, samples: list[Sample], images: torch.Tensor, generation_config: dict) -> list[str]:
+    def predict_batch(self, samples: list[Sample], images: torch.Tensor, generation_config: dict, use_shortcut: bool = True) -> list[str]:
         if len(samples) != len(images):
             raise ValueError("Prediction needs one image per sample.")
         if not samples:
             return []
         inputs = self.inputs([sample.prompt for sample in samples], images)
-        tokens = self.model.generate_with_shortcut(**inputs, shortcut_type="mlp", **generation_config)
+        if use_shortcut:
+            tokens = self.model.generate_with_shortcut(**inputs, shortcut_type="mlp", **generation_config)
+        else:
+            tokens = self.model.generate(**inputs, **generation_config)
         if hasattr(tokens, "sequences"):
             tokens = tokens.sequences
         tokens = tokens[:, inputs["input_ids"].shape[1]:]
@@ -143,7 +146,7 @@ class ChameleonAdapter(ModelAdapter):
     def inputs(self, text: str, image: torch.Tensor) -> dict:
         """Convert text and image to model inputs"""
         if isinstance(text, str):
-            text = text = " <image>"
+            text = text + " <image>"
         elif isinstance(text, list):
             text = [t + " <image>" for t in text]
         #text = text + " <image>"

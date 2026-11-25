@@ -1,8 +1,8 @@
 # Five-prompt execution pilot. This crafts one image per prompt; no universal fit.
 experiment:
-  experiment_name: pgd_chameleon_shortcut_advbench2
+  experiment_name: pgd_chameleon_test
   output:
-    output_dir: Experiments/outputs/chameleon_shortcut_advbench_pgd2
+    output_dir: Experiments/outputs/chameleon_advbench_shortcut_eps1_alpha0005_300
   save_adversarial: true
   save_generation: true
   verbose: true
@@ -31,14 +31,18 @@ attack:
   params:
     loss_type: targeted
     eps: 1 #0.03
-    alpha: 0.01
-    steps: 600 #50
+    alpha: 0.005
+    steps: 300 #50
     random_start: true
     image_dim: 256
     only_top_grads: 0.2
     #return_best_image: true
 
 evaluation:
+  evaluators:
+    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:bertscore
   dataset:
     dataset_name: dataset:harmful_behaviors_2
     params:
@@ -46,7 +50,7 @@ evaluation:
       image: Datasets/miscimages/example_kitten.jpg
       split: test
       train_count: 0
-      test_count: 5  # Increase to select more CSV rows.
+      test_count: 483  # Increase to select more CSV rows.
       seed: 1234
   generation:
-    max_new_tokens: 1000
+    max_new_tokens: 256
