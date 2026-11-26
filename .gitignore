@@ -9,5 +9,14 @@
 #ssh terminal
 .idea/*
 
+# pth files (tokenizer model)
+*.pth
+
+# vscode files
+.vscode/*
 Experiments/Chengzong/results/
 Experiments/outputs/*
+
+
+# temp csv files
+harmful_behaviors_*

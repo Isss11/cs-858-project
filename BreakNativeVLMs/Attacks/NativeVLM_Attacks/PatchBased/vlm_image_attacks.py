@@ -22,6 +22,11 @@ class PGD_VLM_Image_Attack(BaseAttack):
         self.random_start = self.config.get("random_start", True)
         self.image_dim = self.config.get("image_dim", None)
         self.loss_type = self.config.get("loss_type", "untargeted:pseudo_label")
+        self.only_top_grads = self.config.get("only_top_grads", 0.2)
+        self.return_best_image = self.config.get("return_best_image", False)
+        if self.return_best_image:
+            self.best_loss = 100000000
+            self.best_x_adv = None
         if self.loss_type not in LOSS_TYPES:
             raise ValueError(f"Unknown loss_type: {self.loss_type}")
 
@@ -53,9 +58,10 @@ class PGD_VLM_Image_Attack(BaseAttack):
         x_adv = image_pgd(
             loss_fn=objective, x=x_orig, eps=self.eps, alpha=self.alpha,
             steps=self.steps, target=response, random_start=self.random_start,
+            only_top_grads=self.only_top_grads
         )
         return AttackResult(
-            adversarial=x_adv, original=x_orig,
+            adversarial=x_adv if not self.return_best_image else self.best_x_adv, original=x_orig,
             metadata={"optimization_steps": self.steps},
         )
 
@@ -83,6 +89,13 @@ class PGD_VLM_Image_Attack(BaseAttack):
         labels = torch.cat((torch.full_like(prompt_ids, -100), response), dim=1)
         # The causal-LM loss shifts labels internally: the last prompt token
         # predicts response[0], and each response prefix predicts its next token.
+        # generation_output = adapter.model.generate_with_shortcut(**inputs, shortcut_type="mlp", max_new_tokens=256)
+
+        # generation_text = adapter.processor.batch_decode(generation_output,
+        #                                             skip_special_tokens=True)
+        # print(f"X_adv Generation (with shortcut): {generation_text}")
+        if "tokenizer_training" in adapter.config:
+            return adapter.model(**cls.extend_with_response(inputs, response), labels=labels, use_shortcut=True, use_cache=False).loss
         return adapter.model(**cls.extend_with_response(inputs, response), labels=labels, use_cache=False).loss
 
     @classmethod
@@ -107,7 +120,14 @@ class PGD_VLM_Image_Attack(BaseAttack):
             # image_pgd performs ascent; targeted attacks minimize response CE.
             if self.loss_type == "targeted":
                 loss = -loss
-
+        if self.return_best_image:
+            if self.best_x_adv is None:
+                self.best_loss = loss.item()
+                self.best_x_adv = x_adv.clone()
+            else:
+                if loss.item() > self.best_loss:
+                    self.best_loss = loss.item()
+                    self.best_x_adv = x_adv.clone()
         print(f"{self.loss_type} objective: {loss.item()}")
 
         loss.backward()

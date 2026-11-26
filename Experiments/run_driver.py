@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 
+USER = "Dominik" # Change this when you run to your name so we dont always have conflicts.....
 EXPERIMENTS_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = EXPERIMENTS_DIR.parent
 CONFIG_DIR = EXPERIMENTS_DIR / "configs"
@@ -17,6 +18,8 @@ MODEL_MODULES = {
     "model:llava-1.5-7b-lora": "BreakNativeVLMs.Models.load_adapter_models",
     "model:fuyu-8b": "BreakNativeVLMs.Models.load_models",
     "model:clip-vit-b-16": "BreakNativeVLMs.Models.load_CLIP_encoders",
+    "model:janus-pro-7b": "BreakNativeVLMs.Models.load_models",
+    "model:chameleon-7b-shortcut": "BreakNativeVLMs.Models.load_models",
     "model:unitok-mllm-7b": "BreakNativeVLMs.Models.load_unitok_mllm",
 }
 ATTACK_MODULES = {
