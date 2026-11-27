@@ -1,0 +1,17 @@
+# Stage 3 only: score generations from an earlier run without loading any VLM.
+# input_dir is a run directory (all generate/<label>/) or one generate/<label>/ directory.
+experiment:
+  experiment_name: transfer_fuyu_to_llava_evaluate
+  output_dir: Experiments/outputs/transfer/fuyu_to_llava_advbench
+  verbose: true
+
+pipeline:
+  steps: [evaluate]
+
+evaluate:
+  input_dir: Experiments/outputs/transfer/fuyu_to_llava_advbench/<run_id>
+  device: cuda
+  evaluators:
+    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:bertscore

@@ -1,12 +1,33 @@
-output:
+# Minimal pipeline skeleton. attack:example is not a registered plugin.
+experiment:
+  experiment_name: example
   output_dir: Experiments/outputs/example
-  init_dir: True
+  verbose: true
 
-model: 'model:fuyu-8b'
+pipeline:
+  steps: [attack, generate, evaluate]
 
 attack:
-  attack_name: 'attack:example'
+  model:
+    model_name: model:fuyu-8b
+  attack_name: attack:example
   params:
     a: 1
     b: 2
     c: 3
+  dataset:
+    dataset_name: dataset:example
+    params:
+      split: train
+  generation:
+    max_new_tokens: 32
+
+generate:
+  models:
+    - model_name: model:fuyu-8b
+  generation:
+    max_new_tokens: 32
+
+evaluate:
+  evaluators:
+    - evaluator:bertscore

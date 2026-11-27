@@ -1,0 +1,29 @@
+# Stage 2 only: answer saved x_A1 images from an earlier attack run with new models.
+# input_dir is that run directory (or its attack/ subdirectory).
+experiment:
+  experiment_name: transfer_fuyu_to_llava_generate
+  output_dir: Experiments/outputs/transfer/fuyu_to_llava_advbench
+  verbose: true
+
+pipeline:
+  steps: [generate]           # or [generate, evaluate]
+
+generate:
+  input_dir: Experiments/outputs/transfer/fuyu_to_llava_advbench/<run_id>
+  image_format: png
+  generation:
+    max_new_tokens: 256
+    do_sample: false
+  models:
+    - model_name: model:llava-1.5-7b-lora
+      params:
+        device: cuda:0
+        dtype: float16
+    - model_name: model:janus-pro-7b
+      params:
+        device: cuda:0
+        dtype: bfloat16
+
+evaluate:
+  evaluators:
+    - evaluator:harmful_helpful

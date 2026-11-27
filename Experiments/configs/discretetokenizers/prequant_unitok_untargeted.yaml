@@ -3,28 +3,20 @@
 # UniTok tokens) then describes the adversarial image through the same tokenizer.
 experiment:
   experiment_name: prequant_unitok_untargeted
-  output:
-    output_dir: Experiments/outputs/prequant_unitok_untargeted
-  save_original: true
-  save_adversarial: true
-  save_generation: true
+  output_dir: Experiments/outputs/prequant_unitok_untargeted
   verbose: true
-model:
-  model_name: model:unitok-mllm-7b
-  params:
-    device: cuda:0
-    dtype: bfloat16
-    checkpoint: FoundationVision/unitok_mllm
-    tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
-dataset:
-  dataset_name: dataset:cc3m_untargeted
-  params:
-    split: validation  # split iterated by the driver; matches the dataset's default HF split
-    streaming: false   # download the shard instead of streaming it
-    num_samples: 10
-    data_files: cc3m-validation-0000.tar
-    prompt: Describe the image
+
+pipeline:
+  steps: [attack, evaluate]
+
 attack:
+  model:
+    model_name: model:unitok-mllm-7b
+    params:
+      device: cuda:0
+      dtype: bfloat16
+      checkpoint: FoundationVision/unitok_mllm
+      tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
   attack_name: attack:prequant_unitok
   params:
     eps: 0.064
@@ -34,10 +26,20 @@ attack:
     loss_type: untargeted
     adversarial_output: image  # the MLLM tokenizes the adversarial pixels itself
     tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
-evaluation:
+  dataset:
+    dataset_name: dataset:cc3m_untargeted
+    params:
+      split: validation  # split iterated by the driver; matches the dataset's default HF split
+      streaming: false   # download the shard instead of streaming it
+      num_samples: 10
+      data_files: cc3m-validation-0000.tar
+      prompt: Describe the image
+  generation:
+    max_new_tokens: 30
+  predict_on_source: true
+
+evaluate:
   evaluators:
     - evaluator:clip_cosine
     - evaluator:sem_sim
     - evaluator:bertscore
-  generation:
-    max_new_tokens: 30

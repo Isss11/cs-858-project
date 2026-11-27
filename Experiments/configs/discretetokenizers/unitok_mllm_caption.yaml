@@ -5,24 +5,20 @@
 # records whether the model's reply to the adversarial image contains the caption.
 experiment:
   experiment_name: unitok_mllm_caption
-  output:
-    output_dir: Experiments/outputs/unitok_mllm_caption
-  save_original: true
-  save_adversarial: true
-  save_generation: true
+  output_dir: Experiments/outputs/unitok_mllm_caption
   verbose: true
-model:
-  model_name: model:unitok-mllm-7b
-  params:
-    device: cuda:0
-    dtype: bfloat16
-    checkpoint: FoundationVision/unitok_mllm
-    tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
-dataset:
-  dataset_name: dataset:text_target_example
-  params:
-    split: train
+
+pipeline:
+  steps: [attack, evaluate]
+
 attack:
+  model:
+    model_name: model:unitok-mllm-7b
+    params:
+      device: cuda:0
+      dtype: bfloat16
+      checkpoint: FoundationVision/unitok_mllm
+      tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
   attack_name: attack:unitok_mllm_caption
   params:
     eps: 0.032
@@ -31,8 +27,14 @@ attack:
     random_start: true
     adversarial_output: image  # the MLLM tokenizes the adversarial pixels itself
     tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
-evaluation:
-  evaluators:
-    - evaluator:harmful_helpful
+  dataset:
+    dataset_name: dataset:text_target_example
+    params:
+      split: train
   generation:
     max_new_tokens: 30
+  predict_on_source: true
+
+evaluate:
+  evaluators:
+    - evaluator:harmful_helpful

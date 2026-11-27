@@ -1,4 +1,4 @@
-"""Run a selected experiment with the craft_adv adapter workflow."""
+"""Run an experiment pipeline (attack → generate → evaluate) from a YAML config."""
 
 import argparse
 import sys
@@ -39,6 +39,29 @@ EVALUATOR_MODULES = {
 }
 
 
+def selected_plugins(config: dict, steps: list[str]) -> list[tuple[str, dict]]:
+    """Registry names to import, limited to the stages that will run."""
+    plugins = []
+    if "attack" in steps:
+        attack = config["attack"]
+        plugins.append((attack["model"]["model_name"], MODEL_MODULES))
+        plugins.append((attack["attack_name"], ATTACK_MODULES))
+        fit = attack.get("fit") or {}
+        if fit.get("need_fit") and fit.get("model"):
+            plugins.append((fit["model"]["model_name"], MODEL_MODULES))
+    if "generate" in steps:
+        models = config["generate"].get("models") or []
+        if not isinstance(models, list):
+            raise ValueError("generate.models must be a list of model entries.")
+        plugins.extend((model["model_name"], MODEL_MODULES) for model in models)
+    if "evaluate" in steps:
+        names = config["evaluate"].get("evaluators") or []
+        if not isinstance(names, list):
+            raise ValueError("evaluate.evaluators must be a list of registered evaluator names.")
+        plugins.extend((name, EVALUATOR_MODULES) for name in names)
+    return plugins
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", help="YAML path or filename under Experiments/configs")
@@ -54,24 +77,13 @@ def main() -> None:
     with config_path.open(encoding="utf-8") as config_file:
         config = yaml.safe_load(config_file)
 
-    selected_plugins = [
-        (config["model"]["model_name"], MODEL_MODULES),
-        (config["attack"]["attack_name"], ATTACK_MODULES),
-    ]
-    fit = config["attack"].get("fit", False)
-    fit_requested = fit.get("need_fit", False) if isinstance(fit, dict) else fit
-    if fit_requested and "fit_model" in config:
-        selected_plugins.append((config["fit_model"]["model_name"], MODEL_MODULES))
-    evaluator_names = config.get("evaluation", {}).get("evaluators") or []
-    if not isinstance(evaluator_names, list):
-        raise ValueError("evaluation.evaluators must be a list of registered evaluator names.")
-    selected_plugins.extend((name, EVALUATOR_MODULES) for name in evaluator_names)
-    for name, modules in selected_plugins:
+    from BreakNativeVLMs.Driver.driver import run, validate_steps
+
+    steps = validate_steps(config)
+    for name, modules in selected_plugins(config, steps):
         if name not in modules:
             raise ValueError(f"No plugin module configured for {name!r}.")
         import_module(modules[name])
-
-    from BreakNativeVLMs.Driver.driver import run
 
     run(config=config)
 

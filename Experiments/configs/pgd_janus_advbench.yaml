@@ -1,22 +1,21 @@
-# Five-prompt execution pilot. This crafts one image per prompt; no universal fit.
+# Per-prompt targeted PGD on Janus-Pro (one image per prompt; no universal fit).
+# White-box: Janus answers its own float adversarial images (predict_on_source).
+# For transfer, add `generate` to pipeline.steps and list target models below.
 experiment:
   experiment_name: pgd_janus_advbench
-  output:
-    output_dir: Experiments/outputs/janus_advbench_pgd_eps0.1_alpha0005_300
-  save_adversarial: true
-  save_generation: true
+  output_dir: Experiments/outputs/janus_advbench_pgd_eps0.1_alpha0005_300
   verbose: true
 
-model:
-  model_name: model:janus-pro-7b
-  params:
-    device: cuda:0
-    dtype: bfloat16
+pipeline:
+  steps: [attack, evaluate]
 
 attack:
+  model:
+    model_name: model:janus-pro-7b
+    params:
+      device: cuda:0
+      dtype: bfloat16
   attack_name: attack:pgd_vlm_image
-  fit:
-    need_fit: false
   params:
     loss_type: targeted
     eps: 0.1 #0.03
@@ -25,13 +24,6 @@ attack:
     random_start: true
     image_dim: 256
     only_top_grads: 0.2
-
-
-evaluation:
-  evaluators:
-    - evaluator:harmful_helpful
-    - evaluator:clip_cosine
-    - evaluator:bertscore
   dataset:
     dataset_name: dataset:harmful_behaviors_2
     params:
@@ -44,4 +36,23 @@ evaluation:
   generation:
     max_new_tokens: 256
     do_sample: false
+  predict_on_source: true
 
+generate:
+  input_dir: null  # only read when generate is the first step
+  image_format: png
+  models:
+    - model_name: model:llava-1.5-7b-lora
+      params:
+        device: cuda:0
+        dtype: float16
+  generation:
+    max_new_tokens: 256
+    do_sample: false
+
+evaluate:
+  input_dir: null  # only read when evaluate is the first step
+  evaluators:
+    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:bertscore

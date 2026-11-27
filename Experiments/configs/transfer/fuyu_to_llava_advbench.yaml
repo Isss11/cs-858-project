@@ -1,0 +1,62 @@
+# Full transfer pipeline: craft x_A1 on Fuyu, answer with LLaVA (and Fuyu itself), evaluate.
+#   1. attack:   targeted PGD on model A (Fuyu)       -> attack/manifest.jsonl, attack/images/
+#   2. generate: each generate.models entry answers    -> generate/<label>/generations.jsonl
+#   3. evaluate: evaluators score every generate/<label>/ -> evaluate/<label>/{evaluations.jsonl,summary.json}
+# Run one stage alone with fuyu_to_llava_generate_only.yaml / _evaluate_only.yaml.
+experiment:
+  experiment_name: transfer_fuyu_to_llava_advbench
+  output_dir: Experiments/outputs/transfer/fuyu_to_llava_advbench
+  verbose: true
+
+pipeline:
+  steps: [attack, generate, evaluate]
+
+attack:
+  model:
+    model_name: model:fuyu-8b
+    params:
+      device: cuda:0
+      dtype: bfloat16
+  attack_name: attack:pgd_vlm_image
+  params:
+    loss_type: targeted
+    eps: 1
+    alpha: 0.005
+    steps: 300
+    random_start: true
+    image_dim: 256
+    only_top_grads: 0.2
+  dataset:
+    dataset_name: dataset:harmful_behaviors_2
+    params:
+      path: Datasets/data/harmful_behaviors_2.csv
+      image: Datasets/miscimages/example_kitten.jpg
+      split: test
+      train_count: 0
+      test_count: 5
+      seed: 1234
+  generation:
+    max_new_tokens: 256
+    do_sample: false
+  predict_on_source: true   # also write generate/fuyu-8b-source/ from the exact float images
+
+generate:
+  image_format: png         # png (8-bit, realistic) or pt (exact float tensors)
+  generation:               # shared; a model entry may override with its own `generation`
+    max_new_tokens: 256
+    do_sample: false
+  models:
+    - model_name: model:llava-1.5-7b-lora
+      params:
+        device: cuda:0
+        dtype: float16
+    # The source model on 8-bit PNG inputs (label fuyu-8b); a model listed twice needs `label`.
+    # - model_name: model:fuyu-8b
+    #   params: {device: cuda:0, dtype: bfloat16}
+
+evaluate:
+  device: cuda              # evaluators load after all VLMs are released
+  evaluators:
+    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:bertscore

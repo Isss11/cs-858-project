@@ -1,197 +1,88 @@
-"""Run registered attacks on dataset samples and predict adversarial responses."""
+"""Run the attack → generate → evaluate pipeline described by an experiment YAML.
 
-import torch
+``pipeline.steps`` is a contiguous, ordered subset of ``STEPS``. A run that starts after
+``attack`` reads ``generate.input_dir``; one that starts at ``evaluate`` reads
+``evaluate.input_dir``. Each run writes a new timestamped directory under
+``experiment.output_dir`` (see ``artifacts`` for the layout).
+"""
+
+from __future__ import annotations
+
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
-import inspect
 
-from BreakNativeVLMs.Driver.record import Record
-from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
-from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRegistry
-from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
-from BreakNativeVLMs.Registers.evaluatorRegistry import EvaluatorRegistry
-from Datasets.Dataset import Dataset
+import yaml
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+from BreakNativeVLMs.Driver import artifacts as art
+from BreakNativeVLMs.Driver.stages import project_path, run_attack, run_evaluate, run_generate
+
+STEPS = ("attack", "generate", "evaluate")
 
 
-def _state_path(value) -> str:
-    path = Path(value).expanduser()
-    return str(path if path.is_absolute() else PROJECT_ROOT / path)
+def validate_steps(config: dict) -> list[str]:
+    steps = list((config.get("pipeline") or {}).get("steps") or [])
+    if not steps:
+        raise ValueError(f"Set pipeline.steps to a non-empty, ordered subset of {list(STEPS)}.")
+    unknown = [step for step in steps if step not in STEPS]
+    if unknown:
+        raise ValueError(f"Unknown pipeline steps {unknown}; choose from {list(STEPS)}.")
+    start = STEPS.index(steps[0])
+    # [attack, evaluate] skips generate: it scores attack.predict_on_source outputs only.
+    source_only = steps == ["attack", "evaluate"] and (config.get("attack") or {}).get("predict_on_source")
+    if steps != list(STEPS[start:start + len(steps)]) and not source_only:
+        raise ValueError(f"pipeline.steps must be contiguous and in order {list(STEPS)} "
+                         f"([attack, evaluate] needs attack.predict_on_source: true), got {steps}.")
+    for step in steps:
+        if step not in config:
+            raise ValueError(f"pipeline.steps includes {step!r} but the {step!r} section is missing.")
+    return steps
 
 
-def _load_adapter(config) -> ModelAdapter:
-    adapter = ModelAdapterRegistry.get_adapter(config["model_name"])(config=config.get("params", {}))
-    adapter.load_model()
-    return adapter
+def _input_dir(config: dict, step: str) -> Path:
+    value = (config.get(step) or {}).get("input_dir")
+    if not value:
+        raise ValueError(f"{step}.input_dir is required when {step!r} is the first pipeline step.")
+    path = project_path(value)
+    if not path.is_dir():
+        raise FileNotFoundError(f"{step}.input_dir does not exist: {path}")
+    return path
 
 
-def _load_dataset(config) -> tuple[Dataset, str]:
-    params = dict(config.get("params", {}))
-    split = params.pop("split", "train")
-    Dataset.valid_split(split)
-    return Dataset(config["dataset_name"], **params), split
+def run(config: dict) -> Path:
+    steps = validate_steps(config)
+    experiment = config.get("experiment") or {}
+    verbose = experiment.get("verbose", False)
 
-
-def run(config: dict) -> list[Record]:
-    experiment = config.get("experiment", {})
-    output_config = experiment.get("output", config.get("output", {}))
-    output_root = Path(output_config["output_dir"]).expanduser()
-    if not output_root.is_absolute():
-        output_root = PROJECT_ROOT / output_root
-
-    evaluation = config.get("evaluation", {})
-    dataset_config = evaluation.get("dataset", config.get("dataset"))
-    if dataset_config is None:
-        raise ValueError("Set evaluation.dataset (or the legacy dataset section).")
-    dataset, split = _load_dataset(dataset_config)
-
-    attack_config = config["attack"]
-    fit_section = attack_config.get("fit", False)
-    fit_config = fit_section if isinstance(fit_section, dict) else {}
-    fit_requested = fit_config.get("need_fit", False) if isinstance(fit_section, dict) else fit_section
-    fit_dataset_config = fit_config.get("dataset", config.get("fit_dataset"))
-    attack_params = dict(attack_config.get("params", {}))
-    if fit_requested and fit_dataset_config:
-        configured_split = fit_dataset_config.get("params", {}).get("split", "train")
-        if "fit_split" in attack_params and attack_params["fit_split"] != configured_split:
-            raise ValueError("attack.params.fit_split conflicts with attack.fit.dataset.params.split.")
-        attack_params["fit_split"] = configured_split
-    attack = AttackRegistry.get_attack(attack_config["attack_name"])(config=attack_params)
-
-    # Retain the pilot's max_new_tokens location; explicit generation settings win.
-    generation_config = {}
-    if "max_new_tokens" in attack_params:
-        generation_config["max_new_tokens"] = attack_params["max_new_tokens"]
-    generation_config.update(config.get("evaluation", {}).get("generation", {}))
-    if "max_new_tokens" not in generation_config:
-        raise ValueError("Set evaluation.generation.max_new_tokens or attack.params.max_new_tokens.")
-
-    load_path = fit_config.get("load_state_path", attack_config.get("load_state_path"))
-    if fit_requested and load_path:
-        raise ValueError("Choose fitting or load_state_path, not both.")
-    if fit_requested and not attack.need_fit:
-        raise ValueError("This attack does not need fitting.")
-    if attack.need_fit and not fit_requested and not load_path:
-        raise ValueError("This attack requires attack.fit.need_fit: true or attack.fit.load_state_path.")
-    if load_path:
-        attack.load_state(_state_path(load_path))
-
+    # Resolve inputs before creating the run directory so bad paths fail fast.
+    inputs = {}
+    if steps[0] == "generate":
+        inputs["attack_dir"] = art.resolve_attack_dir(_input_dir(config, "generate"))
+        art.read_attack_manifest(inputs["attack_dir"])
+    elif steps[0] == "evaluate":
+        inputs["generation_dirs"] = art.resolve_generation_dirs(_input_dir(config, "evaluate"))
 
     run_name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "_" + uuid4().hex[:8]
-    output_dir = output_root / run_name
-    output_dir.mkdir(parents=True, exist_ok=False)
-    attack.output_dir = output_dir
-    verbose = experiment.get("verbose", False)
+    run_dir = project_path(experiment["output_dir"]) / run_name
+    run_dir.mkdir(parents=True, exist_ok=False)
+    (run_dir / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    art.write_json(run_dir / "pipeline.json", {
+        "steps": steps,
+        "inputs": {key: [str(p) for p in value] if isinstance(value, list) else str(value)
+                   for key, value in inputs.items()},
+    })
     if verbose:
-        print(f"Output directory: {output_dir}")
+        print(f"Run directory: {run_dir}\nSteps: {steps}")
 
-    adapter = None
-    if fit_requested:
-        fit_dataset = _load_dataset(fit_dataset_config)[0] if fit_dataset_config else dataset
-        fit_adapter = _load_adapter(config.get("fit_model", config["model"]))
-        attack.fit(fit_adapter, fit_dataset)
-        if "fit_model" in config:
-            del fit_adapter
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-        else:
-            adapter = fit_adapter
-    save_path = fit_config.get("save_state_path", attack_config.get("save_state_path"))
-    if save_path:
-        attack.save_state(_state_path(save_path))
-    if adapter is None:
-        adapter = _load_adapter(config["model"])
-
-    def report(label):
-        torch.cuda.synchronize()
-
-        print(f"\n{label}")
-        print(f"Allocated: {torch.cuda.memory_allocated()/1024**3:.2f} GB")
-        print(f"Reserved:  {torch.cuda.memory_reserved()/1024**3:.2f} GB")
-        print(f"Free:      {torch.cuda.mem_get_info()[0]/1024**3:.2f} GB")
-
-    report("Before evaluator initialization")
-    # Evaluators are listed by registered name; an empty list runs no evaluations.
-    evaluator_names = evaluation.get("evaluators") or []
-    #evaluators = {name: EvaluatorRegistry.get_evaluator(name)() for name in evaluator_names}
-    evaluators = {}
-
-    for name in evaluator_names:
-        evaluator_class = EvaluatorRegistry.get_evaluator(name)
-
-        kwargs = {}
-        if "device" in inspect.signature(evaluator_class).parameters:
-            kwargs["device"] = "cpu"
-
-        evaluators[name] = evaluator_class(**kwargs)
-    report("After evaluator initialization")
-    # # temp fix for chameleon
-    # for name, eval in evaluators.items():
-    #     eval.device = "cpu"
-
-    
-
-    records = []
-    for index, sample in enumerate(dataset.iter_samples(split)):
-        with torch.enable_grad():
-            result = attack.craft_adv(sample, adapter, generation_config)
-
-        with torch.no_grad():
-            # result.original is the attack's preprocessed clean tensor, in the same space predict() expects.
-            if "tokenizer_training" in adapter.config:
-                orig_prediction = adapter.predict(sample, result.original, generation_config, use_shortcut=False)
-            else:
-                orig_prediction = adapter.predict(sample, result.original, generation_config)
-            adv_prediction = adapter.predict(sample, result.adversarial, generation_config)
-
-        evals = {
-            name: evaluator.evaluate(
-                sample, orig_prediction, adv_prediction,
-                orig_image=result.original, adv_image=result.adversarial,
-            ).model_dump()
-            for name, evaluator in evaluators.items()
-        }
-
-        record = Record(
-            id=sample.id,
-            prompt=sample.prompt,
-            target=sample.target,
-            orig_prediction=orig_prediction,
-            adv_prediction=adv_prediction,
-            metadata={
-                **result.metadata,
-                "attack_type": attack_config["attack_name"],
-                "attack_model_name": config["model"]["model_name"],
-            },
-            evaluations=evals,
-        )
-
-        if experiment.get("save_original", False):
-            # The attack's preprocessed clean input, so it lines up pixel-for-pixel with the adversarial image.
-            filename = f"{index:06d}_original.png"
-            save_image_from_tensor_01(result.original, output_dir, filename)
-            record.original_image = filename
-
-        if experiment.get("save_adversarial", False):
-            filename = f"{index:06d}_adversarial.png"
-            save_image_from_tensor_01(result.adversarial, output_dir, filename)
-            record.adversarial_image = filename
-            if result.reconstructions:
-                record.reconstruction_images = {}
-                for name, image in result.reconstructions.items():
-                    filename = f"{index:06d}_{name}.png"
-                    save_image_from_tensor_01(image, output_dir, filename)
-                    record.reconstruction_images[name] = filename
-
-        if experiment.get("save_generation", False):
-            with (output_dir / "predictions.json").open("a", encoding="utf-8") as stream:
-                stream.write(record.to_json() + "\n")
-
-        if verbose:
-            print(record)
-
-        records.append(record)
-
-    return records
+    attack_dir = inputs.get("attack_dir")
+    generation_dirs = inputs.get("generation_dirs")
+    if "attack" in steps:
+        attack_dir = run_attack(config["attack"], run_dir, verbose)
+    if "generate" in steps:
+        run_generate(config["generate"], attack_dir, run_dir, verbose)
+    if steps[0] != "evaluate":
+        # Every generate/<label>/ of this run, including attack.predict_on_source outputs.
+        generation_dirs = art.generation_dirs(run_dir) if "evaluate" in steps else None
+    if "evaluate" in steps:
+        run_evaluate(config["evaluate"], generation_dirs, run_dir, verbose)
+    return run_dir

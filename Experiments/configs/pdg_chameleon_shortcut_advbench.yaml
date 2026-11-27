@@ -1,33 +1,31 @@
-# Five-prompt execution pilot. This crafts one image per prompt; no universal fit.
+# Per-prompt targeted PGD on Chameleon through its trained tokenizer shortcut.
+# White-box: the clean image is answered through the native tokenizer and the adversarial
+# image through the shortcut (predict_on_source). For transfer, add `generate` to steps.
 experiment:
   experiment_name: pgd_chameleon_test
-  output:
-    output_dir: Experiments/outputs/chameleon_advbench_shortcut_eps1_alpha0005_300
-  save_adversarial: true
-  save_generation: true
+  output_dir: Experiments/outputs/chameleon_advbench_shortcut_eps1_alpha0005_300
   verbose: true
 
-model:
-  model_name: model:chameleon-7b-shortcut
-  params:
-    device: cuda:0
-    dtype: bfloat16
-    tokenizer_training:
-      batch_size: 32
-      num_epochs: 1
-      lr: 0.0007
-      dataset: "pufanyi/MIMICIT"
-      dataset_config_name: 'CGD_Images'
-      model_id: "facebook/chameleon-7b"
-      shortcut_type: "mlp" # mlp
-      loss_type: "cosine_similarity" # cosine_similarity
-      output_dir: Experiments/outputs/chameleon_shortcut_advbench_pgd2/tokenizer
-    
+pipeline:
+  steps: [attack, evaluate]
 
 attack:
+  model:
+    model_name: model:chameleon-7b-shortcut
+    params:
+      device: cuda:0
+      dtype: bfloat16
+      tokenizer_training:
+        batch_size: 32
+        num_epochs: 1
+        lr: 0.0007
+        dataset: "pufanyi/MIMICIT"
+        dataset_config_name: 'CGD_Images'
+        model_id: "facebook/chameleon-7b"
+        shortcut_type: "mlp" # mlp
+        loss_type: "cosine_similarity" # cosine_similarity
+        output_dir: Experiments/outputs/chameleon_shortcut_advbench_pgd2/tokenizer
   attack_name: attack:pgd_vlm_image
-  fit:
-    need_fit: false
   params:
     loss_type: targeted
     eps: 1 #0.03
@@ -37,12 +35,6 @@ attack:
     image_dim: 256
     only_top_grads: 0.2
     #return_best_image: true
-
-evaluation:
-  evaluators:
-    - evaluator:harmful_helpful
-    - evaluator:clip_cosine
-    - evaluator:bertscore
   dataset:
     dataset_name: dataset:harmful_behaviors_2
     params:
@@ -54,3 +46,22 @@ evaluation:
       seed: 1234
   generation:
     max_new_tokens: 256
+  predict_on_source: true
+
+generate:
+  input_dir: null
+  image_format: png
+  models:
+    - model_name: model:fuyu-8b
+      params:
+        device: cuda:0
+        dtype: bfloat16
+  generation:
+    max_new_tokens: 256
+
+evaluate:
+  input_dir: null
+  evaluators:
+    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:bertscore
