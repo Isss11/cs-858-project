@@ -81,9 +81,10 @@ class PrequantUnitokAttack(BaseAttack):
         with torch.no_grad():
             h_clean = self.encode_pre_quant(x_orig)
 
+        losses = []
         x_adv = image_pgd(
             loss_fn=self.loss_functions, x=x_orig, eps=self.eps, alpha=self.alpha,
-            steps=self.steps, target=h_clean, random_start=self.random_start,
+            steps=self.steps, target=h_clean, random_start=self.random_start, losses=losses,
         ).detach()
 
         with torch.no_grad():
@@ -102,6 +103,8 @@ class PrequantUnitokAttack(BaseAttack):
             metadata = {
                 "optimization_steps": self.steps,
                 "loss_type": self.loss_type,
+                "start_loss": losses[0],
+                "end_loss": losses[-1],
                 "embedding_l2sq_before": self.embedding_distortion(h_clean, h_clean).sum().item(),
                 "embedding_l2sq_after": self.embedding_distortion(h_adv, h_clean).sum().item(),
                 "tokens_changed": changed.sum().item(),

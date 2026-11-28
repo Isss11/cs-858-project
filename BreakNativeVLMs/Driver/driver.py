@@ -1,6 +1,7 @@
 """Run registered attacks on dataset samples and predict adversarial responses."""
 
 import torch
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -11,7 +12,7 @@ from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRegistry
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 from BreakNativeVLMs.Registers.evaluatorRegistry import EvaluatorRegistry
-from Datasets.Dataset import Dataset
+from Datasets.Dataset import Dataset, Sample
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -113,28 +114,29 @@ def run(config: dict) -> list[Record]:
         print(f"Free:      {torch.cuda.mem_get_info()[0]/1024**3:.2f} GB")
 
     report("Before evaluator initialization")
+    
     # Evaluators are listed by registered name; an empty list runs no evaluations.
     evaluator_names = evaluation.get("evaluators") or []
-    #evaluators = {name: EvaluatorRegistry.get_evaluator(name)() for name in evaluator_names}
     evaluators = {}
 
     for name in evaluator_names:
+        print(f"Initializing evaluator {name}.")
         evaluator_class = EvaluatorRegistry.get_evaluator(name)
 
         kwargs = {}
         if "device" in inspect.signature(evaluator_class).parameters:
-            kwargs["device"] = "cpu"
-
+            kwargs["device"] = "cuda"
+        
         evaluators[name] = evaluator_class(**kwargs)
+        print(f"Initialized evaluator {name}.")
     report("After evaluator initialization")
-    # # temp fix for chameleon
-    # for name, eval in evaluators.items():
-    #     eval.device = "cpu"
 
-    
+    save_generation = experiment.get("save_generation", False)
+    predictions_path = output_dir / "predictions.json"
 
-    records = []
-    for index, sample in enumerate(dataset.iter_samples(split)):
+    def process_sample(index: int, sample: Sample) -> Record:
+        print(f"Processing Sample #{index}: {sample.id}.")
+
         with torch.enable_grad():
             result = attack.craft_adv(sample, adapter, generation_config)
 
@@ -176,6 +178,7 @@ def run(config: dict) -> list[Record]:
 
         if experiment.get("save_adversarial", False):
             filename = f"{index:06d}_adversarial.png"
+            print("Saved adversarial")
             save_image_from_tensor_01(result.adversarial, output_dir, filename)
             record.adversarial_image = filename
             if result.reconstructions:
@@ -185,13 +188,39 @@ def run(config: dict) -> list[Record]:
                     save_image_from_tensor_01(image, output_dir, filename)
                     record.reconstruction_images[name] = filename
 
-        if experiment.get("save_generation", False):
-            with (output_dir / "predictions.json").open("a", encoding="utf-8") as stream:
-                stream.write(record.to_json() + "\n")
-
         if verbose:
             print(record)
 
-        records.append(record)
+        print(f"Finished processing #{index}: {sample.id}.")
+
+        return record
+
+    run_parallel = experiment.get("run_parallel", False)
+    max_parallel = int(experiment.get("max_parallel", 1))
+    if run_parallel and max_parallel < 1:
+        raise ValueError("experiment.max_parallel must be >= 1.")
+
+    records = []
+    if run_parallel:
+        # Samples share one adapter/attack across threads; records are written once at the end, in
+        # dataset order, so concurrent workers never touch predictions.json.
+        print(f"Running in parallel (max_parallel {max_parallel}).")
+        with ThreadPoolExecutor(max_workers=max_parallel) as executor:
+            futures = [
+                executor.submit(process_sample, index, sample)
+                for index, sample in enumerate(dataset.iter_samples(split))
+            ]
+            records = [future.result() for future in futures]
+        if save_generation:
+            with predictions_path.open("a", encoding="utf-8") as stream:
+                stream.writelines(record.to_json() + "\n" for record in records)
+    else:
+        print(f"Running sequentially..")
+        for index, sample in enumerate(dataset.iter_samples(split)):
+            record = process_sample(index, sample)
+            if save_generation:
+                with predictions_path.open("a", encoding="utf-8") as stream:
+                    stream.write(record.to_json() + "\n")
+            records.append(record)
 
     return records

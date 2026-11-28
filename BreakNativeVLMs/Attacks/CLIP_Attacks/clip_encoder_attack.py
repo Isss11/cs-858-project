@@ -20,14 +20,9 @@ class PGD_CLIP_Attack(BaseAttack):
         self.alpha = config.get("alpha", 0.008)
         self.steps = config.get("steps", 10)
         self.random_start = config.get("random_start", True)
-        # self.image_url = config.get("image_url", "http://images.cocodataset.org/val2017/000000039769.jpg")
-        # self.image_dim = config.get("image_dim", 224)
         self.loss_type = config.get("loss_type", "untargeted")
-        # self.target_prompt = config.get("target_prompt", "picture of two dogs")
 
     def craft_adv(self, sample: Sample, adapter: ModelAdapter, generation_config: dict) -> AttackResult:
-        # print("Hello, this is a sample CLIP attack with PGD")
-
         image_processor = adapter.processor.image_processor
         self.normalization_mean = torch.tensor(image_processor.image_mean, device=adapter.device).reshape(-1, 1, 1).unsqueeze(0)
         self.normalization_std = torch.tensor(image_processor.image_std, device=adapter.device).reshape(-1, 1, 1).unsqueeze(0)
@@ -44,6 +39,7 @@ class PGD_CLIP_Attack(BaseAttack):
         def objective(image, target, clean):
             return self.loss_functions(image, target, clean, adapter)
 
+        losses = []
         x_adv = image_pgd(loss_fn=objective,
                   x=x_orig,
                   eps=self.eps,
@@ -51,14 +47,17 @@ class PGD_CLIP_Attack(BaseAttack):
                   steps=self.steps,
                   target=target,
                   random_start=self.random_start,
+                  losses=losses,
                   )
-
-        # im.save_image_from_tensor_01(x_adv, self.output_dir, "x_adv.png")
-        # im.save_image_from_tensor_01(x_orig, self.output_dir, "x_orig.png")
 
         return AttackResult(
             adversarial=x_adv, original=x_orig,
-            metadata={"optimization_steps": self.steps},
+            metadata={
+                "optimization_steps": self.steps,
+                "loss_type": self.loss_type,
+                "start_loss": losses[0],
+                "end_loss": losses[-1],
+            },
         )
         
     def get_normalized_features(self, x: torch.Tensor, adapter: ModelAdapter, is_text = False):
@@ -79,7 +78,6 @@ class PGD_CLIP_Attack(BaseAttack):
             clean_features = self.get_normalized_features(x_orig, adapter, is_text=False)
             cosine_similarity = (x_adv_features * clean_features).sum(-1)
             loss = cosine_similarity.mean()
-            # print(f"COSINE SIMILARITY LOSS: {loss}")
             loss = loss * -1
             loss.backward()
             return loss
@@ -91,7 +89,6 @@ class PGD_CLIP_Attack(BaseAttack):
             clean_features = self.get_normalized_features(target, adapter, is_text=True)
             cosine_similarity = (x_adv_features * clean_features).sum(-1)
             loss = cosine_similarity.mean()
-            # print(f"COSINE SIMILARITY LOSS: {loss}")
             loss = loss 
             loss.backward()
             return loss

@@ -1,0 +1,39 @@
+# Epsilon uses RGB units in [0, 1]. The attack pushes the CLIP image embedding of the
+# adversarial image away from the clean one (no text generation; CLIP only predicts the prompt).
+experiment:
+  experiment_name: pgd_clip_untargeted
+  output:
+    output_dir: Experiments/outputs/pgd_clip_untargeted
+  save_original: true
+  save_adversarial: true
+  save_generation: true
+  verbose: true
+  run_parallel: true  # process samples concurrently in threads sharing one model
+  max_parallel: 3      # max samples in flight when run_parallel is true
+model:
+  model_name: model:clip-vit-b-16
+  params:
+    device: cuda:0
+    dtype: float16
+    image_dim: 224
+dataset:
+  dataset_name: dataset:cc3m_untargeted
+  params:
+    split: validation  # split iterated by the driver; matches the dataset's default HF split
+    streaming: false   # download the shard instead of streaming it
+    num_samples: 5
+    data_files: cc3m-validation-0000.tar
+    prompt: Describe the image
+attack:
+  attack_name: attack:pgd_clip
+  params:
+    eps: 0.0313
+    alpha: 0.004
+    steps: 200
+    random_start: true
+    loss_type: untargeted
+evaluation:
+  evaluators:
+    - evaluator:clip_cosine  # text evaluators are meaningless: CLIP's prediction is always the prompt
+  generation:
+    max_new_tokens: 1  # unused by CLIP; the driver requires it

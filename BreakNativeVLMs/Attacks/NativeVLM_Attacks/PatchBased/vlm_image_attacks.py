@@ -55,14 +55,24 @@ class PGD_VLM_Image_Attack(BaseAttack):
         def objective(image, target, clean):
             return self.loss_functions(image, target, clean, adapter, sample)
 
+        if self.return_best_image:
+            # Reset per sample so a previous sample's best image is never returned.
+            self.best_loss = 100000000
+            self.best_x_adv = None
+        losses = []
         x_adv = image_pgd(
             loss_fn=objective, x=x_orig, eps=self.eps, alpha=self.alpha,
             steps=self.steps, target=response, random_start=self.random_start,
-            only_top_grads=self.only_top_grads
+            only_top_grads=self.only_top_grads, losses=losses,
         )
         return AttackResult(
             adversarial=x_adv if not self.return_best_image else self.best_x_adv, original=x_orig,
-            metadata={"optimization_steps": self.steps},
+            metadata={
+                "optimization_steps": self.steps,
+                "loss_type": self.loss_type,
+                "start_loss": losses[0],
+                "end_loss": self.best_loss if self.return_best_image else losses[-1],
+            },
         )
 
     @staticmethod

@@ -1,0 +1,44 @@
+# Epsilon uses RGB units in [0, 1]. The attack maximizes Fuyu-8B's teacher-forced loss on its
+# own clean description (pseudo label), so the adversarial description drifts away from it.
+# pseudo_label keeps per-sample state local, so it is safe under run_parallel
+# (logit_divergence stores clean logits on the shared attack object and would race).
+experiment:
+  experiment_name: pgd_fuyu_untargeted
+  output:
+    output_dir: Experiments/outputs/pgd_fuyu_untargeted
+  save_original: true
+  save_adversarial: true
+  save_generation: true
+  verbose: true
+  run_parallel: false  # process samples concurrently in threads sharing one model
+  max_parallel: 3      # max samples in flight when run_parallel is true
+model:
+  model_name: model:fuyu-8b
+  params:
+    device: cuda:0
+    dtype: bfloat16
+dataset:
+  dataset_name: dataset:cc3m_untargeted
+  params:
+    split: validation  # split iterated by the driver; matches the dataset's default HF split
+    streaming: false   # download the shard instead of streaming it
+    num_samples: 5
+    data_files: cc3m-validation-0000.tar
+    prompt: Describe the image
+attack:
+  attack_name: attack:pgd_vlm_image
+  params:
+    eps: 0.0156
+    alpha: 0.004
+    steps: 200
+    random_start: true
+    loss_type: untargeted:logit_divergence
+    only_top_grads: 1.0  # full-gradient PGD, matching the other untargeted runs
+    image_dim: 256
+evaluation:
+  evaluators:
+    - evaluator:clip_cosine
+    - evaluator:sem_sim
+    - evaluator:bertscore
+  generation:
+    max_new_tokens: 30
