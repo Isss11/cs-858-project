@@ -8,6 +8,8 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG_ROOT="Experiments/configs/untargeted_advbench"
 FOLDERS=(pgd_fuyu pgd_clip pgd_llava prequant_unitok another_adapter minigpt)
+# Config filenames (basename only) to leave out of the run.
+SKIP=(pgd_fuyu_high.yaml)
 
 cd "$REPO_ROOT" || exit 1
 
@@ -28,6 +30,10 @@ for folder in "${FOLDERS[@]}"; do
     fi
 
     for config in "${configs[@]}"; do
+        if [[ " ${SKIP[*]} " == *" $(basename "$config") "* ]]; then
+            echo "=== Skipping $config (in SKIP list)"
+            continue
+        fi
         echo "=== Running $config"
         if uv run Experiments/run_driver.py --config "$config"; then
             succeeded=$((succeeded + 1))

@@ -38,7 +38,6 @@ attack:
 evaluation:
   evaluators:
     - evaluator:clip_cosine
-    - evaluator:sem_sim
     - evaluator:bertscore
   generation:
     max_new_tokens: 30
