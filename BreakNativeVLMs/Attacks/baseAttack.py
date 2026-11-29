@@ -31,6 +31,26 @@ class BaseAttack(ABC):
     def craft_adv(self, sample: Sample, adapter: ModelAdapter, generation_config: dict[str, object]) -> AttackResult:
         raise NotImplementedError
 
+    # The three methods below split an image attack's objective into reusable pieces, so it can be
+    # evaluated outside of PGD (e.g. scoring transferred adversarial images on another model):
+    #     x_orig = attack.prepare_image(source, adapter)
+    #     target = attack.loss_target(sample, adapter, x_orig, generation_config)
+    #     loss = attack.compute_loss(x_adv, target, x_orig, adapter, sample)
+
+    def prepare_image(self, source, adapter: ModelAdapter) -> torch.Tensor:
+        """Preprocess a raw image source into the [0, 1] tensor this attack optimizes."""
+        return adapter.image(source).detach()
+
+    def loss_target(self, sample: Sample, adapter: ModelAdapter, x_orig: torch.Tensor,
+                    generation_config: dict[str, object]):
+        """The fixed quantity the objective compares against (the ``target`` image_pgd passes on)."""
+        raise NotImplementedError(f"{type(self).__name__} does not expose its loss.")
+
+    def compute_loss(self, x_adv: torch.Tensor, target, x_orig: torch.Tensor, adapter: ModelAdapter,
+                     sample: Sample) -> torch.Tensor:
+        """The objective image_pgd ascends (higher = stronger attack), without calling backward()."""
+        raise NotImplementedError(f"{type(self).__name__} does not expose its loss.")
+
 
 class AttackResult:
     """Output of ``craft_adv``.

@@ -162,11 +162,11 @@ def run(config: dict) -> list[Record]:
             target=sample.target,
             orig_prediction=orig_prediction,
             adv_prediction=adv_prediction,
-            metadata={
-                **result.metadata,
-                "attack_type": attack_config["attack_name"],
-                "attack_model_name": config["model"]["model_name"],
-            },
+            experiment_name=experiment.get("experiment_name"),
+            model_name=config["model"]["model_name"],
+            dataset_name=dataset_config["dataset_name"],
+            attack_name=attack_config["attack_name"],
+            metadata=result.metadata,
             evaluations=evals,
         )
 

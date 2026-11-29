@@ -12,6 +12,10 @@ class Record:
     target: Any
     orig_prediction: str
     adv_prediction: str
+    experiment_name: str | None = None
+    model_name: str | None = None
+    dataset_name: str | None = None
+    attack_name: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     evaluations: dict[str, dict[str, Any]] = field(default_factory=dict)
     original_image: str | None = None
@@ -33,6 +37,10 @@ class Record:
     def __str__(self) -> str:
         lines = [
             f"Record {self.id}",
+            f"  experiment_name: {self.experiment_name}",
+            f"  model_name:      {self.model_name}",
+            f"  dataset_name:    {self.dataset_name}",
+            f"  attack_name:     {self.attack_name}",
             f"  prompt:          {self.prompt}",
             f"  target:          {self.target}",
             f"  orig_prediction: {self.orig_prediction}",

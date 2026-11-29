@@ -2,9 +2,9 @@
 # Optimization uses only UniTok pre-quantization embeddings; UniTok-MLLM (Llama-2-7B on
 # UniTok tokens) then describes the adversarial image through the same tokenizer.
 experiment:
-  experiment_name: prequant_unitok_untargeted
+  experiment_name: prequant_unitok_medium
   output:
-    output_dir: Experiments/outputs/prequant_unitok_untargeted
+    output_dir: Experiments/outputs/untargeted_advbench/prequant_unitok_medium
   save_original: true
   save_adversarial: true
   save_generation: true
@@ -21,7 +21,7 @@ dataset:
   params:
     split: validation  # split iterated by the driver; matches the dataset's default HF split
     streaming: false   # download the shard instead of streaming it
-    num_samples: 5
+    num_samples: 250
     data_files: cc3m-validation-0000.tar
     prompt: Describe the image
 attack:

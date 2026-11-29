@@ -3,9 +3,9 @@
 # pseudo_label keeps per-sample state local, so it is safe under run_parallel
 # (logit_divergence stores clean logits on the shared attack object and would race).
 experiment:
-  experiment_name: pgd_llava_untargeted
+  experiment_name: pgd_llava_low
   output:
-    output_dir: Experiments/outputs/pgd_llava_untargeted
+    output_dir: Experiments/outputs/untargeted_advbench/pgd_llava_low
   save_original: true
   save_adversarial: true
   save_generation: true
@@ -22,7 +22,7 @@ dataset:
   params:
     split: validation  # split iterated by the driver; matches the dataset's default HF split
     streaming: false   # download the shard instead of streaming it
-    num_samples: 5
+    num_samples: 250
     data_files: cc3m-validation-0000.tar
     prompt: Describe the image
 attack:

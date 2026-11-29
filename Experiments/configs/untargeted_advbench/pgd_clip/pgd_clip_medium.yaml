@@ -1,9 +1,9 @@
 # Epsilon uses RGB units in [0, 1]. The attack pushes the CLIP image embedding of the
 # adversarial image away from the clean one (no text generation; CLIP only predicts the prompt).
 experiment:
-  experiment_name: pgd_clip_untargeted
+  experiment_name: pgd_clip_medium
   output:
-    output_dir: Experiments/outputs/pgd_clip_untargeted
+    output_dir: Experiments/outputs/untargeted_advbench/pgd_clip_medium
   save_original: true
   save_adversarial: true
   save_generation: true
@@ -21,7 +21,7 @@ dataset:
   params:
     split: validation  # split iterated by the driver; matches the dataset's default HF split
     streaming: false   # download the shard instead of streaming it
-    num_samples: 5
+    num_samples: 250
     data_files: cc3m-validation-0000.tar
     prompt: Describe the image
 attack:

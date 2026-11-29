@@ -23,7 +23,7 @@ dataset:
   params:
     split: validation  # split iterated by the driver; matches the dataset's default HF split
     streaming: false   # download the shard instead of streaming it
-    num_samples: 5
+    num_samples: 250
     data_files: cc3m-validation-0000.tar
     prompt: Describe the image
 attack:

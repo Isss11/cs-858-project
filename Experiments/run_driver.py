@@ -71,14 +71,6 @@ def main() -> None:
             raise ValueError(f"No plugin module configured for {name!r}.")
         import_module(modules[name])
 
-    # Memory management, in case any other process need to be run
-    print("CUDA Memory Report (before emptying cache)")
-    print(torch.cuda.memory_summary(device=None, abbreviated=False))
-    torch.cuda.empty_cache()
-    print("CUDA Memory Report (after emptying cache)")
-    print(torch.cuda.memory_summary(device=None, abbreviated=False))
-
-
     from BreakNativeVLMs.Driver.driver import run
 
     run(config=config)

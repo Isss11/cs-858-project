@@ -23,18 +23,11 @@ class PGD_CLIP_Attack(BaseAttack):
         self.loss_type = config.get("loss_type", "untargeted")
 
     def craft_adv(self, sample: Sample, adapter: ModelAdapter, generation_config: dict) -> AttackResult:
-        image_processor = adapter.processor.image_processor
-        self.normalization_mean = torch.tensor(image_processor.image_mean, device=adapter.device).reshape(-1, 1, 1).unsqueeze(0)
-        self.normalization_std = torch.tensor(image_processor.image_std, device=adapter.device).reshape(-1, 1, 1).unsqueeze(0)
-
         adapter.model.eval()
         for param in adapter.model.parameters():
             param.requires_grad = False
-        x_orig = adapter.image(sample.image)
-
-        target = None
-        if self.loss_type == "targeted":
-            target = adapter.processor(text=sample.target, return_tensors="pt", padding=True).to(adapter.device)
+        x_orig = self.prepare_image(sample.image, adapter)
+        target = self.loss_target(sample, adapter, x_orig, generation_config)
 
         def objective(image, target, clean):
             return self.loss_functions(image, target, clean, adapter)
@@ -68,32 +61,35 @@ class PGD_CLIP_Attack(BaseAttack):
             features = adapter.model.get_image_features(x_new).pooler_output
         return features / features.norm(dim=-1)
 
-    def loss_functions(self, x_adv: torch.Tensor, target, x_orig: torch.Tensor|None, adapter: ModelAdapter):
+    def loss_target(self, sample: Sample, adapter: ModelAdapter, x_orig: torch.Tensor, generation_config: dict):
+        """Set CLIP's pixel normalization; the targeted loss compares against the target text."""
+        image_processor = adapter.processor.image_processor
+        self.normalization_mean = torch.tensor(image_processor.image_mean, device=adapter.device).reshape(-1, 1, 1).unsqueeze(0)
+        self.normalization_std = torch.tensor(image_processor.image_std, device=adapter.device).reshape(-1, 1, 1).unsqueeze(0)
+        if self.loss_type == "targeted":
+            return adapter.processor(text=sample.target, return_tensors="pt", padding=True).to(adapter.device)
+        return None
 
+    def compute_loss(self, x_adv: torch.Tensor, target, x_orig: torch.Tensor | None, adapter: ModelAdapter,
+                     sample: Sample | None = None) -> torch.Tensor:
+        x_adv_features = self.get_normalized_features(x_adv, adapter)
         if self.loss_type == "untargeted":
-            # Minimize the cosine similarity between what it should be
+            # Minimize the cosine similarity to the clean image's embedding.
             assert x_orig is not None
-            adapter.model.zero_grad()
-            x_adv_features = self.get_normalized_features(x_adv, adapter)
             clean_features = self.get_normalized_features(x_orig, adapter, is_text=False)
-            cosine_similarity = (x_adv_features * clean_features).sum(-1)
-            loss = cosine_similarity.mean()
-            loss = loss * -1
-            loss.backward()
-            return loss
-        elif self.loss_type == "targeted":
-            # Maximize the cosine similarity between x_adv and target
+            return -(x_adv_features * clean_features).sum(-1).mean()
+        if self.loss_type == "targeted":
+            # Maximize the cosine similarity between x_adv and the target text.
             assert target is not None
-            adapter.model.zero_grad()
-            x_adv_features = self.get_normalized_features(x_adv, adapter)
-            clean_features = self.get_normalized_features(target, adapter, is_text=True)
-            cosine_similarity = (x_adv_features * clean_features).sum(-1)
-            loss = cosine_similarity.mean()
-            loss = loss 
-            loss.backward()
-            return loss
-        else:
-            raise ValueError("ERROR: loss_type given not recognized")
+            target_features = self.get_normalized_features(target, adapter, is_text=True)
+            return (x_adv_features * target_features).sum(-1).mean()
+        raise ValueError("ERROR: loss_type given not recognized")
+
+    def loss_functions(self, x_adv: torch.Tensor, target, x_orig: torch.Tensor|None, adapter: ModelAdapter):
+        adapter.model.zero_grad()
+        loss = self.compute_loss(x_adv, target, x_orig, adapter)
+        loss.backward()
+        return loss
 
 
 
