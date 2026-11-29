@@ -20,4 +20,13 @@ Experiments/outputs/*
 
 # temp csv files
 harmful_behaviors_*
+
+# Additional ignores during experiments
+*.jsonl
+*.tex
+*.json
+*.zip
+metrics.txt
+output.txt
+
 .env
