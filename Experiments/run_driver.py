@@ -1,4 +1,4 @@
-"""Run an experiment pipeline (attack → generate → evaluate) from a YAML config."""
+"""Run an experiment pipeline (attack → filter → generate → evaluate) from a YAML config."""
 
 import argparse
 import sys
@@ -21,6 +21,8 @@ MODEL_MODULES = {
     "model:janus-pro-7b": "BreakNativeVLMs.Models.load_models",
     "model:chameleon-7b-shortcut": "BreakNativeVLMs.Models.load_models",
     "model:unitok-mllm-7b": "BreakNativeVLMs.Models.load_unitok_mllm",
+    "model:qwen3-vl-8b": "BreakNativeVLMs.Models.load_chat_vlms",
+    "model:llama-3.2-11b-vision": "BreakNativeVLMs.Models.load_chat_vlms",
 }
 ATTACK_MODULES = {
     "attack:prequant_unitok": "BreakNativeVLMs.Attacks.Tokenizer_Attacks.unitok_tokenizer_attack",
@@ -49,6 +51,8 @@ def selected_plugins(config: dict, steps: list[str]) -> list[tuple[str, dict]]:
         fit = attack.get("fit") or {}
         if fit.get("need_fit") and fit.get("model"):
             plugins.append((fit["model"]["model_name"], MODEL_MODULES))
+    if "filter" in steps:
+        plugins.append((config["filter"].get("evaluator", "evaluator:harmful_helpful"), EVALUATOR_MODULES))
     if "generate" in steps:
         models = config["generate"].get("models") or []
         if not isinstance(models, list):

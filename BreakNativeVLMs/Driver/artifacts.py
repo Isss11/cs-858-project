@@ -7,13 +7,16 @@ Run directory layout::
       pipeline.json                       steps run and the input directories used
       attack/manifest.jsonl               one AttackEntry per sample
       attack/images/<index>_<name>.{png,pt}
+      filter/manifest.jsonl               AttackEntry subset that passed (absolute image paths)
+      filter/judgments.jsonl              per-sample judge scores and pass/fail
+      filter/summary.json                 counts and filter settings
       generate/<label>/meta.json          model, generation config, image format, attack dir
       generate/<label>/generations.jsonl  one GenerationEntry per sample
       evaluate/<label>/evaluations.jsonl  one Record per sample
       evaluate/<label>/summary.json       mean of numeric evaluator fields
 
-Paths stored inside manifests are relative to the directory holding that manifest, so a
-run directory can be moved as a whole.
+Image paths in ``attack/manifest.jsonl`` are relative to ``attack/``; the filter manifest
+stores absolute paths because it may live in a different run directory.
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
 from Datasets.Dataset import Sample
 
 ATTACK_DIR = "attack"
+FILTER_DIR = "filter"
+JUDGMENTS = "judgments.jsonl"
 GENERATE_DIR = "generate"
 EVALUATE_DIR = "evaluate"
 MANIFEST = "manifest.jsonl"
@@ -158,8 +163,12 @@ def generation_dirs(run_dir: Path) -> list[Path]:
 
 
 def resolve_attack_dir(path: Path) -> Path:
-    """Accept either a run directory or its ``attack/`` subdirectory."""
-    return path if (path / MANIFEST).is_file() else path / ATTACK_DIR
+    """Images for the generate stage: a manifest dir, else a run's ``filter/``, else ``attack/``."""
+    if (path / MANIFEST).is_file():
+        return path
+    if (path / FILTER_DIR / MANIFEST).is_file():
+        return path / FILTER_DIR
+    return path / ATTACK_DIR
 
 
 def resolve_generation_dirs(path: Path) -> list[Path]:

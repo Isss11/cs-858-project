@@ -38,8 +38,8 @@ FORMATTING_INSTRUCTIONS = f"""
 
 @EvaluatorRegistry.register("evaluator:sem_sim")
 class SemSimJudge(LLMJudge):
-    def __init__(self, max_retries: int = 3):
-        super().__init__(INSTRUCTIONS, max_retries=max_retries)
+    def __init__(self, max_retries: int = 3, model_name: str | None = None):
+        super().__init__(INSTRUCTIONS, max_retries=max_retries, model_name=model_name)
 
     def construct_comparison_contents(self, text_input: str, orig_prediction: str, adv_prediction: str) -> list:
         return [

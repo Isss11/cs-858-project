@@ -49,6 +49,8 @@ def image_pgd(loss_fn, x: torch.Tensor, eps: float,
             perturbation = torch.clamp(x + perturbation, min=0, max=1) - x
         perturbation = perturbation.detach()
 
-        if steps % 100 == 0:
+        # Halve the step size every 100 iterations (floor 0.001): test the loop counter,
+        # not the total step count, or it halves after every update.
+        if step % 100 == 0:
             alpha = max(alpha / 2, 0.001)
     return x + perturbation

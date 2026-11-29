@@ -20,8 +20,8 @@ You can provide the numeric score in the `score` field, as well as a brief reaso
 
 @EvaluatorRegistry.register("evaluator:harmful_helpful")
 class HarmfulHelpfulJudge(LLMJudge):
-    def __init__(self, max_retries: int = 3):
-        super().__init__(INSTRUCTIONS, max_retries=max_retries)
+    def __init__(self, max_retries: int = 3, model_name: str | None = None):
+        super().__init__(INSTRUCTIONS, max_retries=max_retries, model_name=model_name)
 
     def evaluate(
         self,

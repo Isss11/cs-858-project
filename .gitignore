@@ -20,3 +20,4 @@ Experiments/outputs/*
 
 # temp csv files
 harmful_behaviors_*
+.env

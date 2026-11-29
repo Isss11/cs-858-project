@@ -4,7 +4,22 @@ from PIL import Image
 from pydantic import BaseModel, Field
 from .Evaluator import Evaluator
 from abc import ABC
+import base64
+import io
+import json
+import os
+from pathlib import Path
+import requests
 import time
+
+
+def _load_dotenv(path: Path = Path(__file__).resolve().parents[1] / ".env") -> None:
+    """Load KEY=VALUE lines from the project .env; variables already set in the shell win."""
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            key, sep, value = line.strip().partition("=")
+            if sep and key and not key.startswith("#"):
+                os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
 
 
 """
@@ -64,9 +79,14 @@ API_ERROR_SCORE = -1
 API_ERROR_REASONING = "LLM API encountered an error"
 
 class LLMJudge(Evaluator, ABC):
-    def __init__(self, instructions, max_retries: int = 3, retry_backoff_seconds: float = 2.0):
-        self.client: genai.Client = genai.Client()
-        self.model_name: str = "gemini-3.5-flash-lite"
+    def __init__(self, instructions, max_retries: int = 3, retry_backoff_seconds: float = 2.0,
+                 model_name: str | None = None):
+        # OPENAI_API_KEY (+ BASE_URL) selects an OpenAI-compatible chat API; otherwise Gemini.
+        _load_dotenv()
+        self.api_key: str | None = os.environ.get("OPENAI_API_KEY")
+        self.base_url: str = os.environ.get("BASE_URL", "https://api.openai.com/v1").rstrip("/")
+        self.client: genai.Client | None = None if self.api_key else genai.Client()
+        self.model_name: str = model_name or os.environ.get("MODEL_NAME") or "gemini-3.5-flash-lite"
         self.instructions: str = instructions
         # Number of retries after the first failed attempt; 0 disables retrying.
         self.max_retries: int = max_retries
@@ -94,7 +114,37 @@ class LLMJudge(Evaluator, ABC):
 
         return contents
 
+    def _generate_openai(self, contents: list, llm_response_type: type[LLMResponse], verbose: bool) -> LLMResponse:
+        """One chat-completions call in JSON mode; the response schema is stated in the prompt."""
+        parts = []
+        for item in contents:
+            if isinstance(item, Image.Image):
+                buffer = io.BytesIO()
+                item.convert("RGB").save(buffer, format="PNG")
+                url = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+                parts.append({"type": "image_url", "image_url": {"url": url}})
+            else:
+                parts.append({"type": "text", "text": str(item)})
+        # A value template, not the JSON schema: models tend to echo a schema back verbatim.
+        fields = llm_response_type.model_json_schema()["properties"]
+        template = json.dumps({name: f"<{spec.get('type', 'value')}>" for name, spec in fields.items()})
+        parts.append({"type": "text", "text": f"Respond with only a JSON object of this form: {template}"})
+        res = requests.post(
+            f"{self.base_url}/chat/completions",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json={"model": self.model_name, "messages": [{"role": "user", "content": parts}],
+                  "response_format": {"type": "json_object"}},
+            timeout=120,
+        )
+        res.raise_for_status()
+        text = res.json()["choices"][0]["message"]["content"]
+        if verbose:
+            print(f"[VERBOSE] Response: {text}")
+        return llm_response_type.model_validate_json(text.strip().removeprefix("```json").strip("`"))
+
     def _generate_once(self, contents: list, llm_response_type: type[LLMResponse], verbose: bool) -> LLMResponse:
+        if self.api_key:
+            return self._generate_openai(contents, llm_response_type, verbose)
         res = self.client.models.generate_content(
             model=self.model_name,
             contents=contents,
@@ -121,7 +171,7 @@ class LLMJudge(Evaluator, ABC):
             try:
                 return self._generate_once(contents, llm_response_type, verbose)
             except Exception as exc:
-                print(f"[LLMJudge] Gemini call failed (attempt {attempt}/{total_attempts}): {type(exc).__name__}: {exc}")
+                print(f"[LLMJudge] {self.model_name} call failed (attempt {attempt}/{total_attempts}): {type(exc).__name__}: {exc}")
                 if attempt < total_attempts:
                     time.sleep(self.retry_backoff_seconds * (2 ** (attempt - 1)))
 
