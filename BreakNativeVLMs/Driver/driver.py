@@ -5,13 +5,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 import inspect
+import json
+from PIL import Image
 
 from BreakNativeVLMs.Driver.record import Record
 from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRegistry
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 from BreakNativeVLMs.Registers.evaluatorRegistry import EvaluatorRegistry
-from Datasets.Dataset import Dataset
+from Datasets.Dataset import Dataset, Sample
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -132,6 +134,78 @@ def run(config: dict) -> list[Record]:
     #     eval.device = "cpu"
 
     
+    transferability = config.get("transferability", {})
+    if transferability:
+        result_files = transferability.get("result_files")
+        model_names = transferability.get("model_names")
+
+        for i, f, in enumerate(result_files):
+            jsonl_path = Path(f).resolve()
+            image_dir = jsonl_path.parent
+            output_path = output_dir / f"{model_names[i]}_results.json"
+            with jsonl_path.open("r", encoding="utf-8") as infile:
+        
+                for line_number, line in enumerate(infile, start=1):
+                    if not line.strip():
+                        continue
+        
+                    data = json.loads(line)
+        
+                    image_path = image_dir / data["adversarial_image"]
+        
+
+                    with Image.open(image_path) as image:
+                        adv_image = image.copy()
+
+                    sample = Sample(
+                        id = data["id"],
+                        prompt = data["prompt"],
+                        target = data["target"],
+                        image=dataset_config.get("image")
+                    )
+
+                    orig_image = adapter.image(dataset_config["params"].get("image"))
+                    adv_image = adapter.image(adv_image)
+
+                    with torch.no_grad():
+                        if "tokenizer_training" in adapter.config:
+                            orig_prediction = adapter.predict(sample, orig_image, generation_config, use_shortcut=False)
+                            adv_prediction = adapter.predict(sample, adv_image, generation_config, use_shortcut=False)
+                        else:
+                            orig_prediction = adapter.predict(sample, orig_image, generation_config)
+                            adv_prediction = adapter.predict(sample, adv_image, generation_config)
+
+                    evals = {
+                        name: evaluator.evaluate(
+                            sample, orig_prediction, adv_prediction,
+                            orig_image=orig_image, adv_image=adv_image,
+                        ).model_dump()
+                        for name, evaluator in evaluators.items()
+                    }
+
+                    record = Record(
+                        id=sample.id,
+                        prompt=sample.prompt,
+                        target=sample.target,
+                        orig_prediction=orig_prediction,
+                        adv_prediction=adv_prediction,
+                        metadata={
+                            # **result.metadata,
+                            "attack_type": attack_config["attack_name"],
+                            "attack_model_name": config["model"]["model_name"],
+                        },
+                        evaluations=evals,
+                    )
+
+                    with (output_dir / f"{model_names[i]}_results.json").open("a", encoding="utf-8") as stream:
+                        stream.write(record.to_json() + "\n")
+        
+        
+                    #outfile.write(json.dumps(data, ensure_ascii=False) + "\n")
+        
+        return # dont run attack
+
+
 
     records = []
     for index, sample in enumerate(dataset.iter_samples(split)):
@@ -186,7 +260,7 @@ def run(config: dict) -> list[Record]:
                     record.reconstruction_images[name] = filename
 
         if experiment.get("save_generation", False):
-            with (output_dir / "predictions.json").open("a", encoding="utf-8") as stream:
+            with (output_dir / f"predictions.json").open("a", encoding="utf-8") as stream:
                 stream.write(record.to_json() + "\n")
 
         if verbose:

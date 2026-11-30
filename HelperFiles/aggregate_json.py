@@ -189,8 +189,8 @@ def make_latex(total_records, sure_count, harmful_scores, other_scores):
 
 def main():
     # Change these paths for each experiment
-    INPUT_FILE = r"C:\Users\annal\cs-858-project\outputs\outputs\fuyu_advbench_pgd_eps1_alpha0005_300\20261125T003447_aeb7f7f6\predictions_updated.json"
-    OUTPUT_FILE = "fuyu_eps1_alpha_0.005_iter300.tex"
+    INPUT_FILE = r"/home/dluszczy/PycharmProjects/cs-858-project/Experiments/outputs/transferability_on_janus_eps0.1/20261130T015912_c7a1c34f/fuyu_results.json"
+    OUTPUT_FILE = "fuyu_on_janus_eps0.1"
 
     input_path = Path(INPUT_FILE)
     output_path = Path(OUTPUT_FILE)
