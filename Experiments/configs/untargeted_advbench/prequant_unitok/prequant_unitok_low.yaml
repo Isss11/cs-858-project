@@ -10,7 +10,8 @@ experiment:
   save_generation: true
   verbose: true
   run_parallel: true  # process samples concurrently in threads sharing one model
-  max_parallel: 3      # max samples in flight when run_parallel is true
+  max_parallel: 4      # max samples in flight when run_parallel is true
+  recover: true       # resume the latest run in output_dir if it has fewer samples than expected
 model:
   model_name: model:unitok-mllm-7b
   params:

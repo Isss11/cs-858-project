@@ -7,9 +7,14 @@ set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG_ROOT="Experiments/configs/untargeted_advbench"
-FOLDERS=(pgd_fuyu pgd_clip pgd_llava prequant_unitok another_adapter minigpt)
+FOLDERS=(pgd_fuyu pgd_clip pgd_llava prequant_unitok)
 # Config filenames (basename only) to leave out of the run.
-SKIP=(pgd_fuyu_high.yaml)
+SKIP=(
+    pgd_clip_high.yaml pgd_clip_low.yaml pgd_clip_medium.yaml
+    pgd_fuyu_high.yaml pgd_fuyu_medium.yaml
+    pgd_llava_high.yaml
+    prequant_unitok_high.yaml prequant_unitok_medium.yaml prequant_unitok_low.yaml
+)
 
 cd "$REPO_ROOT" || exit 1
 
