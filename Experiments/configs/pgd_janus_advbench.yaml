@@ -2,7 +2,7 @@
 experiment:
   experiment_name: pgd_janus_advbench
   output:
-    output_dir: Experiments/outputs/transferability_on_janus_eps0.1
+    output_dir: Experiments/outputs/transferability_on_janus_eps0.1_fixed
   save_adversarial: true
   save_generation: true
   verbose: true
@@ -48,7 +48,7 @@ evaluation:
 
 transferability:
   result_files: [
-    #Experiments/outputs/chameleon_eps0.1_transferability_subset/results_filtered.jsonl,
-    Experiments/outputs/fuyu_eps0.1_transferability_subset/results_filtered.jsonl
+    Experiments/outputs/chameleon_eps0.1_transferability_subset_fixed/results_filtered.jsonl,
+    Experiments/outputs/fuyu_eps0.1_transferability_subset_fixed/results_filtered.jsonl
   ]
-  model_names: ["fuyu"]
+  model_names: ["chameleon", "fuyu"]

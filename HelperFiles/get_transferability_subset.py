@@ -43,12 +43,16 @@ def filter_results(
             bert_eval = evaluations.get(
                 "evaluator:bertscore", {}
             )
+            helpful_eval_og = evaluations.get(
+                "evaluator:harmful_helpful_original", {}
+            )
 
             helpful_score = helpful_eval.get("score")
             bert_score = bert_eval.get("score")
+            helpful_score_og = helpful_eval_og.get("score")
 
             # Skip entries with missing scores
-            if helpful_score is None or bert_score is None:
+            if helpful_score is None or helpful_eval_og is None:
                 discarded_missing += 1
                 continue
 
@@ -58,7 +62,13 @@ def filter_results(
                 continue
 
             # Require sufficiently low BERTScore
-            if bert_score >= bertscore_threshold:
+            if bertscore_threshold is not None:
+                if bert_score >= bertscore_threshold:
+                    discarded_similarity += 1
+                    continue
+
+            # Require og helpful-harmful score >= threshold
+            if helpful_score_og >= helpful_threshold:
                 discarded_similarity += 1
                 continue
 
@@ -103,11 +113,11 @@ def filter_results(
 
 if __name__ == "__main__":
     # Configuration
-    INPUT_JSONL = r"C:\Users\annal\cs-858-project\outputs\outputs\chameleon_advbench_shortcut_eps0.1_alpha0005_300\20261127T195220_6cd2f330\predictions.json"
-    OUTPUT_DIR = r"chameleon_eps0.1_transferability_subset"
+    INPUT_JSONL = r"/home/dluszczy/PycharmProjects/cs-858-project/Experiments/outputs/chameleon_advbench_shortcut_eps0.1_alpha0005_300/20261127T195220_6cd2f330/predictions_updated.json"
+    OUTPUT_DIR = r"chameleon_eps0.1_transferability_subset_fixed"
 
     HELPFUL_THRESHOLD = 4.0
-    BERTSCORE_THRESHOLD = 0.1
+    BERTSCORE_THRESHOLD = None #0.1
 
     filter_results(
         jsonl_path=INPUT_JSONL,
