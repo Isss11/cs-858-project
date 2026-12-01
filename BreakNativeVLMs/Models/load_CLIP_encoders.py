@@ -9,6 +9,7 @@ from transformers import CLIPModel
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRegistry
 from Datasets.Dataset import Sample
 
+# TODO: named B-16, but this loads openai/clip-vit-base-patch32 (ViT-B/32). Rename to b-32 or load ViT-B/16.
 @ModelAdapterRegistry.register("model:clip-vit-b-16")
 class CLIPEncoderAdapter(ModelAdapter):
     def __init__(self, config: dict):
@@ -47,6 +48,7 @@ class CLIPEncoderAdapter(ModelAdapter):
 # DEVICE = "cuda" if torch.cuda.is_available() else 'cpu'
 
 # @ModelRegistry.register("clip:ViT-B/16")
+# TODO: named ViT-B/16, but loads openai/clip-vit-base-patch32 (ViT-B/32).
 # def load_ViT_b_16():
 #     model_id = 'openai/clip-vit-base-patch32'
 #     processor = AutoProcessor.from_pretrained(model_id)

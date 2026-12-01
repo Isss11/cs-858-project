@@ -12,14 +12,64 @@ from PIL import Image
 
 from run_driver import ATTACK_MODULES, EVALUATOR_MODULES, EXPERIMENTS_DIR, MODEL_MODULES, PROJECT_ROOT
 
-BENCH_OUTPUTS_DIR = EXPERIMENTS_DIR / "outputs" / "untargeted_advbench_1"
+BENCH_OUTPUTS_DIR = EXPERIMENTS_DIR / "outputs" / "untargeted_advbench"
 BENCH_CONFIGS_DIR = EXPERIMENTS_DIR / "configs" / "untargeted_advbench"
 RESULTS_DIR = EXPERIMENTS_DIR / "outputs" / "transferability"
 
+# Only successful source attacks are transferred.
+# VLM attacks succeed when the source model's BERTScore drops below this threshold.
+BERT_SUCCESS_THRESHOLD = 0.5
+# CLIP has no text output (so no BERTScore); instead its attacks are ranked by
+# |end_loss - start_loss| and this fraction with the smallest change is dropped.
+# TODO: named B-16, but this loads openai/clip-vit-base-patch32 (ViT-B/32). Rename to b-32 or load ViT-B/16.
+LOSS_MODELS = {"model:clip-vit-b-16"}
+LOSS_DROP_FRACTION = 0.2
 
-def load_images(outputs_dir: Path) -> dict[str, list[dict]]:
-    """experiment_name -> (original, adversarial) pairs from the experiment's most recent run."""
+
+def _bertscore(record: dict) -> float | None:
+    return record.get("evaluations", {}).get("evaluator:bertscore", {}).get("score")
+
+
+def _loss_difference(record: dict) -> float | None:
+    metadata = record.get("metadata", {})
+    if metadata.get("start_loss") is None or metadata.get("end_loss") is None:
+        return None
+    return abs(metadata["end_loss"] - metadata["start_loss"])
+
+
+def filter_successful(records: list[dict], experiment_name: str) -> list[dict]:
+    """Keep only the source attacks that succeeded on their own model.
+
+    CLIP runs: drop the LOSS_DROP_FRACTION of samples with the smallest |end_loss - start_loss|.
+    Other runs: drop samples whose BERTScore is >= BERT_SUCCESS_THRESHOLD (or missing).
+    """
+    if not records:
+        return records
+    model_name = records[0].get("model_name")
+    if model_name in LOSS_MODELS:
+        scored = [(record, _loss_difference(record)) for record in records]
+        scored = [(record, diff) for record, diff in scored if diff is not None]
+        scored.sort(key=lambda item: item[1])
+        drop = int(len(scored) * LOSS_DROP_FRACTION)
+        kept = [record for record, _ in scored[drop:]]
+        rule = f"dropped {drop} with the smallest |loss difference|"
+    else:
+        kept = [
+            record for record in records
+            if _bertscore(record) is not None and _bertscore(record) < BERT_SUCCESS_THRESHOLD
+        ]
+        rule = f"kept BERTScore < {BERT_SUCCESS_THRESHOLD}"
+    print(f"{experiment_name}: kept {len(kept)}/{len(records)} successful attack(s) ({rule}).")
+    return kept
+
+
+def load_images(outputs_dir: Path) -> tuple[dict[str, list[dict]], dict[str, int]]:
+    """Successful (original, adversarial) pairs from each experiment's most recent run.
+
+    Returns (experiment_name -> kept pairs, experiment_name -> number of pairs before filtering).
+    """
     images = {}
+    totals = {}
     for experiment_dir in sorted(path for path in outputs_dir.iterdir() if path.is_dir()):
         # Run directories are named by UTC timestamp, so the last one is the newest.
         runs = sorted(path for path in experiment_dir.iterdir() if (path / "predictions.json").is_file())
@@ -27,8 +77,8 @@ def load_images(outputs_dir: Path) -> dict[str, list[dict]]:
             print(f"Skipping {experiment_dir.name}: no run with predictions.json.")
             continue
         run_dir = runs[-1]
-        pairs = []
         experiment_name = experiment_dir.name
+        records = []
         with (run_dir / "predictions.json").open(encoding="utf-8") as stream:
             for line in stream:
                 if not line.strip():
@@ -37,7 +87,11 @@ def load_images(outputs_dir: Path) -> dict[str, list[dict]]:
                 if "original_image" not in record or "adversarial_image" not in record:
                     continue
                 experiment_name = record.get("experiment_name") or experiment_name
-                pairs.append({
+                records.append(record)
+
+        pairs = []
+        for record in filter_successful(records, experiment_name):
+            pairs.append({
                     "id": record["id"],
                     "prompt": record["prompt"],
                     "target": record.get("target"),
@@ -54,8 +108,37 @@ def load_images(outputs_dir: Path) -> dict[str, list[dict]]:
             print(f"Skipping {experiment_dir.name}: {run_dir.name} saved no original/adversarial pairs.")
             continue
         images[experiment_name] = pairs
+        totals[experiment_name] = len(records)
         print(f"Loaded {len(pairs)} pair(s) for {experiment_name} from {run_dir.relative_to(PROJECT_ROOT)}.")
-    return images
+    return images, totals
+
+
+def print_filter_summary(images: dict[str, list[dict]], totals: dict[str, int]) -> None:
+    """Print how many successful attacks each source experiment keeps after filtering."""
+    rows = []
+    for name, pairs in images.items():
+        model_name = pairs[0].get("model_name") if pairs else None
+        rule = (
+            f"drop smallest {LOSS_DROP_FRACTION:.0%} |loss diff|"
+            if model_name in LOSS_MODELS
+            else f"BERTScore < {BERT_SUCCESS_THRESHOLD}"
+        )
+        total = totals.get(name, len(pairs))
+        rows.append({
+            "experiment": name,
+            "model": model_name,
+            "filter": rule,
+            "kept": len(pairs),
+            "total": total,
+            "kept %": f"{len(pairs) / total:.1%}" if total else "n/a",
+        })
+    if not rows:
+        print("\nNo source experiments left after filtering.")
+        return
+    summary = pd.DataFrame(rows)
+    print("\nSuccessful attacks used for transferability:")
+    print(summary.to_string(index=False))
+    print(f"Total: {summary['kept'].sum()}/{summary['total'].sum()} pair(s).\n")
 
 
 def load_configs(configs_dir: Path, experiment_names) -> dict[str, dict]:
@@ -123,7 +206,7 @@ def main() -> None:
     args = parser.parse_args()
     sys.path.insert(0, str(PROJECT_ROOT))
 
-    images = load_images(BENCH_OUTPUTS_DIR)
+    images, totals = load_images(BENCH_OUTPUTS_DIR)
     configs = load_configs(BENCH_CONFIGS_DIR, images.keys())
     for name in sorted(set(images) - set(configs)):
         print(f"Skipping {name}: no config under {BENCH_CONFIGS_DIR.relative_to(PROJECT_ROOT)}.")
@@ -134,6 +217,7 @@ def main() -> None:
         if unknown:
             raise ValueError(f"{flag} has unknown experiments: {sorted(unknown)}. Known: {sorted(configs)}.")
     source_images = {name: images[name] for name in (args.sources or images)}
+    print_filter_summary(source_images, totals)
     targets = unique_model_targets(configs, args.targets or list(configs))
 
     from transferability import TRANSFER_EVALUATORS, run
@@ -157,7 +241,7 @@ def main() -> None:
     if df.empty:
         print("No cross-model pairs to evaluate.")
         return
-    summary_columns = [column for column in ("loss", "sem_sim_score", "clip_cosine_score", "bertscore_score")
+    summary_columns = [column for column in ("loss", "clip_cosine_score", "bertscore_score")
                        if column in df]
     print(df.groupby(["source_experiment", "target_model"])[summary_columns].mean().to_string())
 

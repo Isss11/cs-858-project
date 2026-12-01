@@ -12,6 +12,7 @@ experiment:
   max_parallel: 4      # max samples in flight when run_parallel is true
   recover: true       # resume the latest run in output_dir if it has fewer samples than expected
 model:
+  # TODO: model is named B-16 but loads openai/clip-vit-base-patch32 (ViT-B/32); rename or set model_id.
   model_name: model:clip-vit-b-16
   params:
     device: cuda:0

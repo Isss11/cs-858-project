@@ -18,9 +18,10 @@ from BreakNativeVLMs.Registers.evaluatorRegistry import EvaluatorRegistry
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRegistry
 from Datasets.Dataset import Sample
 
-TRANSFER_EVALUATORS = ["evaluator:sem_sim", "evaluator:clip_cosine", "evaluator:bertscore"]
+TRANSFER_EVALUATORS = ["evaluator:clip_cosine", "evaluator:bertscore"]
 # CLIP predicts whichever of prompt/target is closer, so its text outputs carry no signal;
 # only the image-space evaluator is meaningful for it.
+# TODO: named B-16, but this loads openai/clip-vit-base-patch32 (ViT-B/32). Rename to b-32 or load ViT-B/16.
 IMAGE_ONLY_MODELS = {"model:clip-vit-b-16"}
 IMAGE_EVALUATORS = {"evaluator:clip_cosine"}
 
