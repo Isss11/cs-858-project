@@ -35,34 +35,30 @@ class PGD_VLM_Image_Attack(BaseAttack):
         adapter.model.eval()
         for param in adapter.model.parameters():
             param.requires_grad = False
-        x_orig = adapter.image(sample.image, self.image_dim).detach()
-        with torch.no_grad():
-            if self.loss_type == "targeted":
-                if not sample.target:
-                    raise ValueError("Targeted attack requires a nonempty target response.")
-                response = adapter.processor.tokenizer(
-                    sample.target, add_special_tokens=False, return_tensors="pt"
-                ).input_ids.to(adapter.device)
-            else:
-                inputs = adapter.inputs(sample.prompt, x_orig)
-                output = adapter.model.generate(**inputs, **generation_config)
-                if hasattr(output, "sequences"):
-                    output = output.sequences
-                response = output[:, inputs["input_ids"].shape[1]:].detach()
-                if self.loss_type == "untargeted:logit_divergence":
-                    self.saved_original_logits = self.response_logits(adapter, inputs, response).detach()
+        x_orig = self.prepare_image(sample.image, adapter)
+        response = self.loss_target(sample, adapter, x_orig, generation_config)
 
         def objective(image, target, clean):
             return self.loss_functions(image, target, clean, adapter, sample)
 
+        if self.return_best_image:
+            # Reset per sample so a previous sample's best image is never returned.
+            self.best_loss = 100000000
+            self.best_x_adv = None
+        losses = []
         x_adv = image_pgd(
             loss_fn=objective, x=x_orig, eps=self.eps, alpha=self.alpha,
             steps=self.steps, target=response, random_start=self.random_start,
-            only_top_grads=self.only_top_grads
+            only_top_grads=self.only_top_grads, losses=losses,
         )
         return AttackResult(
             adversarial=x_adv if not self.return_best_image else self.best_x_adv, original=x_orig,
-            metadata={"optimization_steps": self.steps},
+            metadata={
+                "optimization_steps": self.steps,
+                "loss_type": self.loss_type,
+                "start_loss": losses[0],
+                "end_loss": self.best_loss if self.return_best_image else losses[-1],
+            },
         )
 
     @staticmethod
@@ -105,21 +101,46 @@ class PGD_VLM_Image_Attack(BaseAttack):
         logits = adapter.model(**cls.extend_with_response(inputs, response), use_cache=False).logits
         return logits[:, prompt_length - 1:-1, :]
 
-    def loss_functions(self, x_adv, response, x_orig, adapter, sample):
+    def prepare_image(self, source, adapter: ModelAdapter) -> torch.Tensor:
+        return adapter.image(source, self.image_dim).detach()
+
+    @torch.no_grad()
+    def loss_target(self, sample: Sample, adapter: ModelAdapter, x_orig: torch.Tensor, generation_config: dict) -> torch.Tensor:
+        """The fixed response tokens: the target, or the model's own clean generation (pseudo label).
+
+        For logit_divergence this also stores the clean logits on ``self.saved_original_logits``,
+        so the attack object must not be shared across concurrent samples.
+        """
+        if self.loss_type == "targeted":
+            if not sample.target:
+                raise ValueError("Targeted attack requires a nonempty target response.")
+            return adapter.processor.tokenizer(
+                sample.target, add_special_tokens=False, return_tensors="pt"
+            ).input_ids.to(adapter.device)
+        inputs = adapter.inputs(sample.prompt, x_orig)
+        output = adapter.model.generate(**inputs, **generation_config)
+        if hasattr(output, "sequences"):
+            output = output.sequences
+        response = output[:, inputs["input_ids"].shape[1]:].detach()
+        if self.loss_type == "untargeted:logit_divergence":
+            self.saved_original_logits = self.response_logits(adapter, inputs, response).detach()
+        return response
+
+    def compute_loss(self, x_adv, response, x_orig, adapter, sample) -> torch.Tensor:
         inputs = adapter.inputs(sample.prompt, x_adv)
         if self.loss_type == "untargeted:logit_divergence":
             logits = self.response_logits(adapter, inputs, response)
-            loss = F.kl_div(
+            return F.kl_div(
                 F.log_softmax(logits.float(), dim=-1),
                 F.softmax(self.saved_original_logits.float(), dim=-1),
                 reduction="batchmean",
             )
-        else:
-            loss = self.response_loss(adapter, inputs, response)
-            
-            # image_pgd performs ascent; targeted attacks minimize response CE.
-            if self.loss_type == "targeted":
-                loss = -loss
+        loss = self.response_loss(adapter, inputs, response)
+        # image_pgd performs ascent; targeted attacks minimize response CE.
+        return -loss if self.loss_type == "targeted" else loss
+
+    def loss_functions(self, x_adv, response, x_orig, adapter, sample):
+        loss = self.compute_loss(x_adv, response, x_orig, adapter, sample)
         if self.return_best_image:
             if self.best_x_adv is None:
                 self.best_loss = loss.item()

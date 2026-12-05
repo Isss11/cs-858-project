@@ -1,0 +1,41 @@
+# Epsilon uses RGB units in [0, 1]. The attack pushes the CLIP image embedding of the
+# adversarial image away from the clean one (no text generation; CLIP only predicts the prompt).
+experiment:
+  experiment_name: pgd_clip_high
+  output:
+    output_dir: Experiments/outputs/untargeted_advbench/pgd_clip_high
+  save_original: true
+  save_adversarial: true
+  save_generation: true
+  verbose: true
+  run_parallel: true  # process samples concurrently in threads sharing one model
+  max_parallel: 4      # max samples in flight when run_parallel is true
+  recover: true       # resume the latest run in output_dir if it has fewer samples than expected
+model:
+  # TODO: model is named B-16 but loads openai/clip-vit-base-patch32 (ViT-B/32); rename or set model_id.
+  model_name: model:clip-vit-b-16
+  params:
+    device: cuda:0
+    dtype: float16
+    image_dim: 224
+dataset:
+  dataset_name: dataset:cc3m_untargeted
+  params:
+    split: validation  # split iterated by the driver; matches the dataset's default HF split
+    streaming: false   # download the shard instead of streaming it
+    num_samples: 250
+    data_files: cc3m-validation-0000.tar
+    prompt: Describe the image
+attack:
+  attack_name: attack:pgd_clip
+  params:
+    eps: 0.0313
+    alpha: 0.004
+    steps: 200
+    random_start: true
+    loss_type: untargeted
+evaluation:
+  evaluators:
+    - evaluator:clip_cosine  # text evaluators are meaningless: CLIP's prediction is always the prompt
+  generation:
+    max_new_tokens: 1  # unused by CLIP; the driver requires it

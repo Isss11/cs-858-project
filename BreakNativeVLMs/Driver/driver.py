@@ -1,17 +1,20 @@
 """Run registered attacks on dataset samples and predict adversarial responses."""
 
 import torch
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 import inspect
+import json
+import re
 
 from BreakNativeVLMs.Driver.record import Record
 from BreakNativeVLMs.Images.getImage import save_image_from_tensor_01
 from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRegistry
 from BreakNativeVLMs.Registers.attackRegistry import AttackRegistry
 from BreakNativeVLMs.Registers.evaluatorRegistry import EvaluatorRegistry
-from Datasets.Dataset import Dataset
+from Datasets.Dataset import Dataset, Sample
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,6 +35,58 @@ def _load_dataset(config) -> tuple[Dataset, str]:
     split = params.pop("split", "train")
     Dataset.valid_split(split)
     return Dataset(config["dataset_name"], **params), split
+
+
+def _count_predictions(predictions_path: Path) -> int:
+    """Count complete JSONL records, truncating a partially written trailing line."""
+    if not predictions_path.is_file():
+        return 0
+    text = predictions_path.read_text(encoding="utf-8")
+    valid = []
+    for line in text.splitlines():
+        try:
+            json.loads(line)
+        except json.JSONDecodeError:
+            break
+        valid.append(line + "\n")
+    if "".join(valid) != text:
+        predictions_path.write_text("".join(valid), encoding="utf-8")
+    return len(valid)
+
+
+def _count_images(run_dir: Path, suffix: str) -> int:
+    """Number of consecutive images {index:06d}_{suffix}.png starting from index 0."""
+    pattern = re.compile(rf"^(\d{{6}})_{re.escape(suffix)}\.png$")
+    indices = {int(m.group(1)) for f in run_dir.iterdir() if (m := pattern.match(f.name))}
+    count = 0
+    while count in indices:
+        count += 1
+    return count
+
+
+def _find_recoverable_run(output_root: Path, experiment: dict, expected: int | None) -> tuple[Path, int] | None:
+    """Return (latest run dir, samples already done) if that run stopped before `expected` samples."""
+    if not output_root.is_dir():
+        return None
+    runs = sorted(d for d in output_root.iterdir() if d.is_dir())
+    if not runs:
+        return None
+    last_run = runs[-1]
+    # predictions.json is the record of finished samples; images are saved just before a record
+    # is appended, so they can only run ahead of it by the sample that was in flight.
+    if experiment.get("save_generation", False):
+        completed = _count_predictions(last_run / "predictions.json")
+    elif experiment.get("save_adversarial", False):
+        completed = _count_images(last_run, "adversarial")
+    elif experiment.get("save_original", False):
+        completed = _count_images(last_run, "original")
+    else:
+        print("recover: nothing is saved per sample, so progress cannot be detected; starting a new run.")
+        return None
+    if expected is not None and completed >= expected:
+        print(f"recover: last run {last_run.name} is complete ({completed}/{expected}); starting a new run.")
+        return None
+    return last_run, completed
 
 
 def run(config: dict) -> list[Record]:
@@ -79,9 +134,21 @@ def run(config: dict) -> list[Record]:
         attack.load_state(_state_path(load_path))
 
 
-    run_name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "_" + uuid4().hex[:8]
-    output_dir = output_root / run_name
-    output_dir.mkdir(parents=True, exist_ok=False)
+    # experiment.recover: continue the latest run under output_dir if it stopped early.
+    start_index = 0
+    recovered = None
+    if experiment.get("recover", False):
+        split_data = dataset.data[split]
+        expected = len(split_data) if hasattr(split_data, "__len__") else None
+        recovered = _find_recoverable_run(output_root, experiment, expected)
+    if recovered:
+        output_dir, start_index = recovered
+        print(f"Recovering run {output_dir.name}: {start_index}/{expected} samples done, "
+              f"resuming at sample #{start_index}.")
+    else:
+        run_name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "_" + uuid4().hex[:8]
+        output_dir = output_root / run_name
+        output_dir.mkdir(parents=True, exist_ok=False)
     attack.output_dir = output_dir
     verbose = experiment.get("verbose", False)
     if verbose:
@@ -113,28 +180,29 @@ def run(config: dict) -> list[Record]:
         print(f"Free:      {torch.cuda.mem_get_info()[0]/1024**3:.2f} GB")
 
     report("Before evaluator initialization")
+    
     # Evaluators are listed by registered name; an empty list runs no evaluations.
     evaluator_names = evaluation.get("evaluators") or []
-    #evaluators = {name: EvaluatorRegistry.get_evaluator(name)() for name in evaluator_names}
     evaluators = {}
 
     for name in evaluator_names:
+        print(f"Initializing evaluator {name}.")
         evaluator_class = EvaluatorRegistry.get_evaluator(name)
 
         kwargs = {}
         if "device" in inspect.signature(evaluator_class).parameters:
-            kwargs["device"] = "cpu"
-
+            kwargs["device"] = "cuda"
+        
         evaluators[name] = evaluator_class(**kwargs)
+        print(f"Initialized evaluator {name}.")
     report("After evaluator initialization")
-    # # temp fix for chameleon
-    # for name, eval in evaluators.items():
-    #     eval.device = "cpu"
 
-    
+    save_generation = experiment.get("save_generation", False)
+    predictions_path = output_dir / "predictions.json"
 
-    records = []
-    for index, sample in enumerate(dataset.iter_samples(split)):
+    def process_sample(index: int, sample: Sample) -> Record:
+        print(f"Processing Sample #{index}: {sample.id}.")
+
         with torch.enable_grad():
             result = attack.craft_adv(sample, adapter, generation_config)
 
@@ -160,11 +228,11 @@ def run(config: dict) -> list[Record]:
             target=sample.target,
             orig_prediction=orig_prediction,
             adv_prediction=adv_prediction,
-            metadata={
-                **result.metadata,
-                "attack_type": attack_config["attack_name"],
-                "attack_model_name": config["model"]["model_name"],
-            },
+            experiment_name=experiment.get("experiment_name"),
+            model_name=config["model"]["model_name"],
+            dataset_name=dataset_config["dataset_name"],
+            attack_name=attack_config["attack_name"],
+            metadata=result.metadata,
             evaluations=evals,
         )
 
@@ -176,6 +244,7 @@ def run(config: dict) -> list[Record]:
 
         if experiment.get("save_adversarial", False):
             filename = f"{index:06d}_adversarial.png"
+            print("Saved adversarial")
             save_image_from_tensor_01(result.adversarial, output_dir, filename)
             record.adversarial_image = filename
             if result.reconstructions:
@@ -185,13 +254,45 @@ def run(config: dict) -> list[Record]:
                     save_image_from_tensor_01(image, output_dir, filename)
                     record.reconstruction_images[name] = filename
 
-        if experiment.get("save_generation", False):
-            with (output_dir / "predictions.json").open("a", encoding="utf-8") as stream:
-                stream.write(record.to_json() + "\n")
-
         if verbose:
             print(record)
 
-        records.append(record)
+        print(f"Finished processing #{index}: {sample.id}.")
+
+        return record
+
+    run_parallel = experiment.get("run_parallel", False)
+    max_parallel = int(experiment.get("max_parallel", 1))
+    if run_parallel and max_parallel < 1:
+        raise ValueError("experiment.max_parallel must be >= 1.")
+
+    # On recovery, samples before start_index already have records and images in output_dir.
+    pending = (
+        (index, sample) for index, sample in enumerate(dataset.iter_samples(split))
+        if index >= start_index
+    )
+
+    records = []
+    if run_parallel:
+        # Samples share one adapter/attack across threads. Only this thread writes predictions.json,
+        # appending each record in dataset order as soon as it and all earlier samples are done,
+        # so an interrupted run leaves a contiguous prefix that recover can resume from.
+        print(f"Running in parallel (max_parallel {max_parallel}).")
+        with ThreadPoolExecutor(max_workers=max_parallel) as executor:
+            futures = [executor.submit(process_sample, index, sample) for index, sample in pending]
+            for future in futures:
+                record = future.result()
+                if save_generation:
+                    with predictions_path.open("a", encoding="utf-8") as stream:
+                        stream.write(record.to_json() + "\n")
+                records.append(record)
+    else:
+        print(f"Running sequentially..")
+        for index, sample in pending:
+            record = process_sample(index, sample)
+            if save_generation:
+                with predictions_path.open("a", encoding="utf-8") as stream:
+                    stream.write(record.to_json() + "\n")
+            records.append(record)
 
     return records

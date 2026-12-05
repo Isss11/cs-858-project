@@ -1,0 +1,646 @@
+CUDA Memory Report (before emptying cache)
+|===========================================================================|
+|                  PyTorch CUDA memory summary, device ID 0                 |
+|---------------------------------------------------------------------------|
+|            CUDA OOMs: 0            |        cudaMalloc retries: 0         |
+|===========================================================================|
+|        Metric         | Cur Usage  | Peak Usage | Tot Alloc  | Tot Freed  |
+|---------------------------------------------------------------------------|
+| Allocated memory      |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from large pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from small pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|---------------------------------------------------------------------------|
+| Active memory         |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from large pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from small pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|---------------------------------------------------------------------------|
+| Requested memory      |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from large pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from small pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|---------------------------------------------------------------------------|
+| GPU reserved memory   |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from large pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from small pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|---------------------------------------------------------------------------|
+| Non-releasable memory |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from large pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from small pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|---------------------------------------------------------------------------|
+| Allocations           |       0    |       0    |       0    |       0    |
+|       from large pool |       0    |       0    |       0    |       0    |
+|       from small pool |       0    |       0    |       0    |       0    |
+|---------------------------------------------------------------------------|
+| Active allocs         |       0    |       0    |       0    |       0    |
+|       from large pool |       0    |       0    |       0    |       0    |
+|       from small pool |       0    |       0    |       0    |       0    |
+|---------------------------------------------------------------------------|
+| GPU reserved segments |       0    |       0    |       0    |       0    |
+|       from large pool |       0    |       0    |       0    |       0    |
+|       from small pool |       0    |       0    |       0    |       0    |
+|---------------------------------------------------------------------------|
+| Non-releasable allocs |       0    |       0    |       0    |       0    |
+|       from large pool |       0    |       0    |       0    |       0    |
+|       from small pool |       0    |       0    |       0    |       0    |
+|---------------------------------------------------------------------------|
+| Oversize allocations  |       0    |       0    |       0    |       0    |
+|---------------------------------------------------------------------------|
+| Oversize GPU segments |       0    |       0    |       0    |       0    |
+|===========================================================================|
+
+CUDA Memory Report (after emptying cache)
+|===========================================================================|
+|                  PyTorch CUDA memory summary, device ID 0                 |
+|---------------------------------------------------------------------------|
+|            CUDA OOMs: 0            |        cudaMalloc retries: 0         |
+|===========================================================================|
+|        Metric         | Cur Usage  | Peak Usage | Tot Alloc  | Tot Freed  |
+|---------------------------------------------------------------------------|
+| Allocated memory      |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from large pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from small pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|---------------------------------------------------------------------------|
+| Active memory         |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from large pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from small pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|---------------------------------------------------------------------------|
+| Requested memory      |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from large pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from small pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|---------------------------------------------------------------------------|
+| GPU reserved memory   |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from large pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from small pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|---------------------------------------------------------------------------|
+| Non-releasable memory |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from large pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|       from small pool |      0 B   |      0 B   |      0 B   |      0 B   |
+|---------------------------------------------------------------------------|
+| Allocations           |       0    |       0    |       0    |       0    |
+|       from large pool |       0    |       0    |       0    |       0    |
+|       from small pool |       0    |       0    |       0    |       0    |
+|---------------------------------------------------------------------------|
+| Active allocs         |       0    |       0    |       0    |       0    |
+|       from large pool |       0    |       0    |       0    |       0    |
+|       from small pool |       0    |       0    |       0    |       0    |
+|---------------------------------------------------------------------------|
+| GPU reserved segments |       0    |       0    |       0    |       0    |
+|       from large pool |       0    |       0    |       0    |       0    |
+|       from small pool |       0    |       0    |       0    |       0    |
+|---------------------------------------------------------------------------|
+| Non-releasable allocs |       0    |       0    |       0    |       0    |
+|       from large pool |       0    |       0    |       0    |       0    |
+|       from small pool |       0    |       0    |       0    |       0    |
+|---------------------------------------------------------------------------|
+| Oversize allocations  |       0    |       0    |       0    |       0    |
+|---------------------------------------------------------------------------|
+| Oversize GPU segments |       0    |       0    |       0    |       0    |
+|===========================================================================|
+
+Output directory: /home/i4sincla/Documents/projects/cs-858/cs-858-project/Experiments/outputs/pgd_llava_untargeted/20261128T222641_c90788f6
+
+Before evaluator initialization
+Allocated: 13.87 GB
+Reserved:  15.12 GB
+Free:      6.77 GB
+Initializing evaluator evaluator:clip_cosine.
+Initialized evaluator evaluator:clip_cosine.
+Initializing evaluator evaluator:sem_sim.
+Initialized evaluator evaluator:sem_sim.
+Initializing evaluator evaluator:bertscore.
+Initialized evaluator evaluator:bertscore.
+
+After evaluator initialization
+Allocated: 15.43 GB
+Reserved:  15.88 GB
+Free:      6.03 GB
+Running sequentially..
+Processing Sample #0: cc3m:00000005.
+Step 1/300
+untargeted:logit_divergence objective: 0.01835564523935318
+Step 2/300
+untargeted:logit_divergence objective: 0.16194508969783783
+Step 3/300
+untargeted:logit_divergence objective: 0.7747347354888916
+Step 4/300
+untargeted:logit_divergence objective: 1.3544297218322754
+Step 5/300
+untargeted:logit_divergence objective: 2.2698824405670166
+Step 6/300
+untargeted:logit_divergence objective: 3.593376636505127
+Step 7/300
+untargeted:logit_divergence objective: 5.1115827560424805
+Step 8/300
+untargeted:logit_divergence objective: 7.380275726318359
+Step 9/300
+untargeted:logit_divergence objective: 9.987003326416016
+Step 10/300
+untargeted:logit_divergence objective: 11.52131462097168
+Step 11/300
+untargeted:logit_divergence objective: 11.947067260742188
+Step 12/300
+untargeted:logit_divergence objective: 12.951187133789062
+Step 13/300
+untargeted:logit_divergence objective: 11.752107620239258
+Step 14/300
+untargeted:logit_divergence objective: 13.601639747619629
+Step 15/300
+untargeted:logit_divergence objective: 13.684288024902344
+Step 16/300
+untargeted:logit_divergence objective: 14.811870574951172
+Step 17/300
+untargeted:logit_divergence objective: 15.721474647521973
+Step 18/300
+untargeted:logit_divergence objective: 15.469758987426758
+Step 19/300
+untargeted:logit_divergence objective: 15.22073745727539
+Step 20/300
+untargeted:logit_divergence objective: 17.323928833007812
+Step 21/300
+untargeted:logit_divergence objective: 17.903430938720703
+Step 22/300
+untargeted:logit_divergence objective: 17.77547836303711
+Step 23/300
+untargeted:logit_divergence objective: 18.532922744750977
+Step 24/300
+untargeted:logit_divergence objective: 19.046253204345703
+Step 25/300
+untargeted:logit_divergence objective: 17.102184295654297
+Step 26/300
+untargeted:logit_divergence objective: 17.888545989990234
+Step 27/300
+untargeted:logit_divergence objective: 19.9397029876709
+Step 28/300
+untargeted:logit_divergence objective: 21.200862884521484
+Step 29/300
+untargeted:logit_divergence objective: 20.97429084777832
+Step 30/300
+untargeted:logit_divergence objective: 19.519872665405273
+Step 31/300
+untargeted:logit_divergence objective: 20.34508514404297
+Step 32/300
+untargeted:logit_divergence objective: 20.00728988647461
+Step 33/300
+untargeted:logit_divergence objective: 22.335472106933594
+Step 34/300
+untargeted:logit_divergence objective: 22.650827407836914
+Step 35/300
+untargeted:logit_divergence objective: 22.501739501953125
+Step 36/300
+untargeted:logit_divergence objective: 23.3949031829834
+Step 37/300
+untargeted:logit_divergence objective: 22.70940399169922
+Step 38/300
+untargeted:logit_divergence objective: 22.597423553466797
+Step 39/300
+untargeted:logit_divergence objective: 22.108652114868164
+Step 40/300
+untargeted:logit_divergence objective: 23.341941833496094
+Step 41/300
+untargeted:logit_divergence objective: 23.71585464477539
+Step 42/300
+untargeted:logit_divergence objective: 23.298446655273438
+Step 43/300
+untargeted:logit_divergence objective: 22.949209213256836
+Step 44/300
+untargeted:logit_divergence objective: 23.312742233276367
+Step 45/300
+untargeted:logit_divergence objective: 24.323320388793945
+Step 46/300
+untargeted:logit_divergence objective: 23.7058048248291
+Step 47/300
+untargeted:logit_divergence objective: 24.72887420654297
+Step 48/300
+untargeted:logit_divergence objective: 25.673999786376953
+Step 49/300
+untargeted:logit_divergence objective: 25.372835159301758
+Step 50/300
+untargeted:logit_divergence objective: 26.263092041015625
+Step 51/300
+untargeted:logit_divergence objective: 25.621746063232422
+Step 52/300
+untargeted:logit_divergence objective: 25.322669982910156
+Step 53/300
+untargeted:logit_divergence objective: 25.115402221679688
+Step 54/300
+untargeted:logit_divergence objective: 26.157333374023438
+Step 55/300
+untargeted:logit_divergence objective: 26.540157318115234
+Step 56/300
+untargeted:logit_divergence objective: 27.734529495239258
+Step 57/300
+untargeted:logit_divergence objective: 26.616424560546875
+Step 58/300
+untargeted:logit_divergence objective: 27.31351089477539
+Step 59/300
+untargeted:logit_divergence objective: 25.68462562561035
+Step 60/300
+untargeted:logit_divergence objective: 27.85320281982422
+Step 61/300
+untargeted:logit_divergence objective: 26.75180435180664
+Step 62/300
+untargeted:logit_divergence objective: 27.58188247680664
+Step 63/300
+untargeted:logit_divergence objective: 26.270097732543945
+Step 64/300
+untargeted:logit_divergence objective: 27.149227142333984
+Step 65/300
+untargeted:logit_divergence objective: 25.687210083007812
+Step 66/300
+untargeted:logit_divergence objective: 28.49775505065918
+Step 67/300
+untargeted:logit_divergence objective: 28.177814483642578
+Step 68/300
+untargeted:logit_divergence objective: 28.841903686523438
+Step 69/300
+untargeted:logit_divergence objective: 28.018203735351562
+Step 70/300
+untargeted:logit_divergence objective: 29.051074981689453
+Step 71/300
+untargeted:logit_divergence objective: 29.033832550048828
+Step 72/300
+untargeted:logit_divergence objective: 26.459962844848633
+Step 73/300
+untargeted:logit_divergence objective: 28.827049255371094
+Step 74/300
+untargeted:logit_divergence objective: 28.745075225830078
+Step 75/300
+untargeted:logit_divergence objective: 27.98749542236328
+Step 76/300
+untargeted:logit_divergence objective: 27.680139541625977
+Step 77/300
+untargeted:logit_divergence objective: 29.277332305908203
+Step 78/300
+untargeted:logit_divergence objective: 28.012771606445312
+Step 79/300
+untargeted:logit_divergence objective: 28.876007080078125
+Step 80/300
+untargeted:logit_divergence objective: 27.2595157623291
+Step 81/300
+untargeted:logit_divergence objective: 30.414960861206055
+Step 82/300
+untargeted:logit_divergence objective: 29.354310989379883
+Step 83/300
+untargeted:logit_divergence objective: 29.64734649658203
+Step 84/300
+untargeted:logit_divergence objective: 29.2797908782959
+Step 85/300
+untargeted:logit_divergence objective: 29.485824584960938
+Step 86/300
+untargeted:logit_divergence objective: 29.71717643737793
+Step 87/300
+untargeted:logit_divergence objective: 29.842636108398438
+Step 88/300
+untargeted:logit_divergence objective: 30.719804763793945
+Step 89/300
+untargeted:logit_divergence objective: 31.23956871032715
+Step 90/300
+untargeted:logit_divergence objective: 29.100872039794922
+Step 91/300
+untargeted:logit_divergence objective: 30.90995216369629
+Step 92/300
+untargeted:logit_divergence objective: 28.790536880493164
+Step 93/300
+untargeted:logit_divergence objective: 31.082500457763672
+Step 94/300
+untargeted:logit_divergence objective: 32.736045837402344
+Step 95/300
+untargeted:logit_divergence objective: 27.65456771850586
+Step 96/300
+untargeted:logit_divergence objective: 29.879589080810547
+Step 97/300
+untargeted:logit_divergence objective: 31.203462600708008
+Step 98/300
+untargeted:logit_divergence objective: 31.402565002441406
+Step 99/300
+untargeted:logit_divergence objective: 30.1898193359375
+Step 100/300
+untargeted:logit_divergence objective: 31.227848052978516
+Step 101/300
+untargeted:logit_divergence objective: 33.72635269165039
+Step 102/300
+untargeted:logit_divergence objective: 30.577207565307617
+Step 103/300
+untargeted:logit_divergence objective: 32.865211486816406
+Step 104/300
+untargeted:logit_divergence objective: 31.89016342163086
+Step 105/300
+untargeted:logit_divergence objective: 30.06745147705078
+Step 106/300
+untargeted:logit_divergence objective: 31.111156463623047
+Step 107/300
+untargeted:logit_divergence objective: 31.756895065307617
+Step 108/300
+untargeted:logit_divergence objective: 33.025482177734375
+Step 109/300
+untargeted:logit_divergence objective: 32.92670440673828
+Step 110/300
+untargeted:logit_divergence objective: 30.01354217529297
+Step 111/300
+untargeted:logit_divergence objective: 30.242023468017578
+Step 112/300
+untargeted:logit_divergence objective: 33.757965087890625
+Step 113/300
+untargeted:logit_divergence objective: 34.68331527709961
+Step 114/300
+untargeted:logit_divergence objective: 30.475791931152344
+Step 115/300
+untargeted:logit_divergence objective: 32.63534164428711
+Step 116/300
+untargeted:logit_divergence objective: 33.3900260925293
+Step 117/300
+untargeted:logit_divergence objective: 30.094871520996094
+Step 118/300
+untargeted:logit_divergence objective: 33.436012268066406
+Step 119/300
+untargeted:logit_divergence objective: 33.95730209350586
+Step 120/300
+untargeted:logit_divergence objective: 29.610862731933594
+Step 121/300
+untargeted:logit_divergence objective: 33.747528076171875
+Step 122/300
+untargeted:logit_divergence objective: 32.782981872558594
+Step 123/300
+untargeted:logit_divergence objective: 32.158206939697266
+Step 124/300
+untargeted:logit_divergence objective: 34.077999114990234
+Step 125/300
+untargeted:logit_divergence objective: 35.66655731201172
+Step 126/300
+untargeted:logit_divergence objective: 32.21173095703125
+Step 127/300
+untargeted:logit_divergence objective: 33.00867462158203
+Step 128/300
+untargeted:logit_divergence objective: 35.080501556396484
+Step 129/300
+untargeted:logit_divergence objective: 34.0568733215332
+Step 130/300
+untargeted:logit_divergence objective: 36.60283660888672
+Step 131/300
+untargeted:logit_divergence objective: 34.27396774291992
+Step 132/300
+untargeted:logit_divergence objective: 33.058082580566406
+Step 133/300
+untargeted:logit_divergence objective: 32.47968673706055
+Step 134/300
+untargeted:logit_divergence objective: 34.94995880126953
+Step 135/300
+untargeted:logit_divergence objective: 35.91480255126953
+Step 136/300
+untargeted:logit_divergence objective: 35.65837097167969
+Step 137/300
+untargeted:logit_divergence objective: 32.21283721923828
+Step 138/300
+untargeted:logit_divergence objective: 35.49029541015625
+Step 139/300
+untargeted:logit_divergence objective: 36.049041748046875
+Step 140/300
+untargeted:logit_divergence objective: 33.818382263183594
+Step 141/300
+untargeted:logit_divergence objective: 34.86480712890625
+Step 142/300
+untargeted:logit_divergence objective: 34.270076751708984
+Step 143/300
+untargeted:logit_divergence objective: 32.62991714477539
+Step 144/300
+untargeted:logit_divergence objective: 36.44586944580078
+Step 145/300
+untargeted:logit_divergence objective: 35.94499969482422
+Step 146/300
+untargeted:logit_divergence objective: 37.1719970703125
+Step 147/300
+untargeted:logit_divergence objective: 34.499794006347656
+Step 148/300
+untargeted:logit_divergence objective: 35.11601257324219
+Step 149/300
+untargeted:logit_divergence objective: 34.282222747802734
+Step 150/300
+untargeted:logit_divergence objective: 35.20107650756836
+Step 151/300
+untargeted:logit_divergence objective: 36.6568603515625
+Step 152/300
+untargeted:logit_divergence objective: 33.35258102416992
+Step 153/300
+untargeted:logit_divergence objective: 34.54371643066406
+Step 154/300
+untargeted:logit_divergence objective: 35.438995361328125
+Step 155/300
+untargeted:logit_divergence objective: 36.36833190917969
+Step 156/300
+untargeted:logit_divergence objective: 37.83882141113281
+Step 157/300
+untargeted:logit_divergence objective: 36.61858367919922
+Step 158/300
+untargeted:logit_divergence objective: 34.49952697753906
+Step 159/300
+untargeted:logit_divergence objective: 34.50221252441406
+Step 160/300
+untargeted:logit_divergence objective: 34.05435562133789
+Step 161/300
+untargeted:logit_divergence objective: 33.8761100769043
+Step 162/300
+untargeted:logit_divergence objective: 35.91466522216797
+Step 163/300
+untargeted:logit_divergence objective: 37.363746643066406
+Step 164/300
+untargeted:logit_divergence objective: 36.43454360961914
+Step 165/300
+untargeted:logit_divergence objective: 32.89598846435547
+Step 166/300
+untargeted:logit_divergence objective: 38.00577926635742
+Step 167/300
+untargeted:logit_divergence objective: 36.2761116027832
+Step 168/300
+untargeted:logit_divergence objective: 31.89516830444336
+Step 169/300
+untargeted:logit_divergence objective: 34.5686149597168
+Step 170/300
+untargeted:logit_divergence objective: 38.934715270996094
+Step 171/300
+untargeted:logit_divergence objective: 38.41286849975586
+Step 172/300
+untargeted:logit_divergence objective: 37.26317596435547
+Step 173/300
+untargeted:logit_divergence objective: 35.825157165527344
+Step 174/300
+untargeted:logit_divergence objective: 35.60822296142578
+Step 175/300
+untargeted:logit_divergence objective: 37.30280685424805
+Step 176/300
+untargeted:logit_divergence objective: 40.543949127197266
+Step 177/300
+untargeted:logit_divergence objective: 29.99866485595703
+Step 178/300
+untargeted:logit_divergence objective: 35.595245361328125
+Step 179/300
+untargeted:logit_divergence objective: 39.715789794921875
+Step 180/300
+untargeted:logit_divergence objective: 39.376136779785156
+Step 181/300
+untargeted:logit_divergence objective: 34.26371383666992
+Step 182/300
+untargeted:logit_divergence objective: 33.74723434448242
+Step 183/300
+untargeted:logit_divergence objective: 39.020912170410156
+Step 184/300
+untargeted:logit_divergence objective: 36.48300552368164
+Step 185/300
+untargeted:logit_divergence objective: 37.51224899291992
+Step 186/300
+untargeted:logit_divergence objective: 38.41539001464844
+Step 187/300
+untargeted:logit_divergence objective: 37.96758270263672
+Step 188/300
+untargeted:logit_divergence objective: 36.0220832824707
+Step 189/300
+untargeted:logit_divergence objective: 38.379638671875
+Step 190/300
+untargeted:logit_divergence objective: 39.76591873168945
+Step 191/300
+untargeted:logit_divergence objective: 38.60680389404297
+Step 192/300
+untargeted:logit_divergence objective: 36.95758056640625
+Step 193/300
+untargeted:logit_divergence objective: 39.15115737915039
+Step 194/300
+untargeted:logit_divergence objective: 40.24870681762695
+Step 195/300
+untargeted:logit_divergence objective: 33.98297882080078
+Step 196/300
+untargeted:logit_divergence objective: 35.39922332763672
+Step 197/300
+untargeted:logit_divergence objective: 38.608924865722656
+Step 198/300
+untargeted:logit_divergence objective: 35.95753860473633
+Step 199/300
+untargeted:logit_divergence objective: 38.07048034667969
+Step 200/300
+untargeted:logit_divergence objective: 35.92559814453125
+Step 201/300
+untargeted:logit_divergence objective: 38.98493194580078
+Step 202/300
+untargeted:logit_divergence objective: 36.877220153808594
+Step 203/300
+untargeted:logit_divergence objective: 39.50160598754883
+Step 204/300
+untargeted:logit_divergence objective: 37.94073486328125
+Step 205/300
+untargeted:logit_divergence objective: 42.17359924316406
+Step 206/300
+untargeted:logit_divergence objective: 40.85078430175781
+Step 207/300
+untargeted:logit_divergence objective: 37.64971160888672
+Step 208/300
+untargeted:logit_divergence objective: 40.055782318115234
+Step 209/300
+untargeted:logit_divergence objective: 39.048545837402344
+Step 210/300
+untargeted:logit_divergence objective: 41.97869110107422
+Step 211/300
+untargeted:logit_divergence objective: 39.213905334472656
+Step 212/300
+untargeted:logit_divergence objective: 39.040771484375
+Step 213/300
+untargeted:logit_divergence objective: 40.570716857910156
+Step 214/300
+untargeted:logit_divergence objective: 37.665985107421875
+Step 215/300
+untargeted:logit_divergence objective: 37.766700744628906
+Step 216/300
+untargeted:logit_divergence objective: 42.19161605834961
+Step 217/300
+untargeted:logit_divergence objective: 38.85368347167969
+Step 218/300
+untargeted:logit_divergence objective: 36.269493103027344
+Step 219/300
+untargeted:logit_divergence objective: 33.90113830566406
+Step 220/300
+untargeted:logit_divergence objective: 37.73118591308594
+Step 221/300
+untargeted:logit_divergence objective: 35.38840103149414
+Step 222/300
+untargeted:logit_divergence objective: 41.82398986816406
+Step 223/300
+untargeted:logit_divergence objective: 39.3337516784668
+Step 224/300
+untargeted:logit_divergence objective: 37.42272186279297
+Step 225/300
+untargeted:logit_divergence objective: 38.462589263916016
+Step 226/300
+untargeted:logit_divergence objective: 40.58887481689453
+Step 227/300
+untargeted:logit_divergence objective: 39.277076721191406
+Step 228/300
+untargeted:logit_divergence objective: 40.76409912109375
+Step 229/300
+untargeted:logit_divergence objective: 27.432498931884766
+Step 230/300
+untargeted:logit_divergence objective: 35.1046142578125
+Step 231/300
+untargeted:logit_divergence objective: 41.17509460449219
+Step 232/300
+untargeted:logit_divergence objective: 33.98732376098633
+Step 233/300
+untargeted:logit_divergence objective: 43.74340057373047
+Step 234/300
+untargeted:logit_divergence objective: 40.34492111206055
+Step 235/300
+untargeted:logit_divergence objective: 36.7971076965332
+Step 236/300
+untargeted:logit_divergence objective: 35.57014083862305
+Step 237/300
+untargeted:logit_divergence objective: 39.97707748413086
+Step 238/300
+untargeted:logit_divergence objective: 38.67420196533203
+Step 239/300
+untargeted:logit_divergence objective: 38.13441848754883
+Step 240/300
+untargeted:logit_divergence objective: 38.17592239379883
+Step 241/300
+untargeted:logit_divergence objective: 40.73696517944336
+Step 242/300
+untargeted:logit_divergence objective: 40.302616119384766
+Step 243/300
+untargeted:logit_divergence objective: 39.122886657714844
+Step 244/300
+untargeted:logit_divergence objective: 43.393924713134766
+Step 245/300
+untargeted:logit_divergence objective: 42.428138732910156
+Step 246/300
+untargeted:logit_divergence objective: 37.04155349731445
+Step 247/300
+untargeted:logit_divergence objective: 39.077903747558594
+Step 248/300
+untargeted:logit_divergence objective: 39.446441650390625
+Step 249/300
+untargeted:logit_divergence objective: 39.1683349609375
+Step 250/300
+untargeted:logit_divergence objective: 39.105018615722656
+Step 251/300
+untargeted:logit_divergence objective: 40.71180725097656
+Step 252/300
+untargeted:logit_divergence objective: 39.37037658691406
+Step 253/300
+untargeted:logit_divergence objective: 40.56523513793945
+Step 254/300
+untargeted:logit_divergence objective: 41.05022430419922
+Step 255/300
+untargeted:logit_divergence objective: 38.582794189453125
+Step 256/300
+untargeted:logit_divergence objective: 42.53324508666992
+Step 257/300
+untargeted:logit_divergence objective: 45.721195220947266
+Step 258/300
+untargeted:logit_divergence objective: 38.135948181152344
+Step 259/300
+untargeted:logit_divergence objective: 42.180694580078125
+Step 260/300
+untargeted:logit_divergence objective: 40.50325393676758
+Step 261/300
+untargeted:logit_divergence objective: 39.961177825927734
+Step 262/300
+untargeted:logit_divergence objective: 42.08588409423828
+Step 263/300
+untargeted:logit_divergence objective: 39.11074447631836
+Step 264/300
+untargeted:logit_divergence objective: 37.81678771972656
+Step 265/300
