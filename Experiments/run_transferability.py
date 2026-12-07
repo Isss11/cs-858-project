@@ -1,4 +1,4 @@
-"""Measure how untargeted_advbench adversarial images transfer to the other experiments' models."""
+"""Measure how untargeted_advbench adversarial images transfer to the other experiments' models (CLIP is never a target)."""
 import argparse
 import json
 import sys
@@ -186,6 +186,24 @@ def unique_model_targets(configs: dict, names: list[str]) -> list[str]:
     return [name for name, _ in chosen.values()]
 
 
+def as_model_name(name: str) -> str:
+    """Registry name for a model given with or without its "model:" prefix."""
+    return name if name.startswith("model:") else f"model:{name}"
+
+
+def experiments_using_models(configs: dict, experiment_names, model_names: list[str], flag: str) -> list[str]:
+    """The experiments in experiment_names whose config uses one of model_names, in order.
+
+    Raises if a requested model is used by none of experiment_names.
+    """
+    wanted = {as_model_name(name) for name in model_names}
+    available = {configs[name]["model"]["model_name"] for name in experiment_names}
+    unknown = wanted - available
+    if unknown:
+        raise ValueError(f"{flag} has unknown models: {sorted(unknown)}. Known: {sorted(available)}.")
+    return [name for name in experiment_names if configs[name]["model"]["model_name"] in wanted]
+
+
 def import_plugins(configs: dict, evaluator_names: list[str]) -> None:
     selected = [(name, EVALUATOR_MODULES) for name in evaluator_names]
     for config in configs.values():
@@ -199,8 +217,9 @@ def import_plugins(configs: dict, evaluator_names: list[str]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sources", nargs="+", help="Only transfer these experiments' images (default: all).")
-    parser.add_argument("--targets", nargs="+", help="Only evaluate on these experiments' models (default: all).")
+    parser.add_argument("--sources", nargs="+", help="Only transfer images crafted on these models, e.g. clip-vit-b-16 (the \"model:\" prefix is optional; default: all models).")
+    parser.add_argument("--targets", nargs="+", help="Only evaluate on these experiments' models (default: all experiments except CLIP ones, which are never targets).")
+    parser.add_argument("-t", "--target-model", help="Only evaluate on target experiments using this model, e.g. chameleon-7b-shortcut (the \"model:\" prefix is optional).")
     parser.add_argument("--output", help="CSV path for the results (default: Experiments/outputs/transferability/<timestamp>.csv).")
     parser.add_argument("--verbose", action="store_true", help="Print every result row.")
     args = parser.parse_args()
@@ -212,15 +231,24 @@ def main() -> None:
         print(f"Skipping {name}: no config under {BENCH_CONFIGS_DIR.relative_to(PROJECT_ROOT)}.")
         del images[name]
 
-    for flag, names in (("--sources", args.sources), ("--targets", args.targets)):
-        unknown = set(names or []) - set(configs)
-        if unknown:
-            raise ValueError(f"{flag} has unknown experiments: {sorted(unknown)}. Known: {sorted(configs)}.")
-    source_images = {name: images[name] for name in (args.sources or images)}
-    print_filter_summary(source_images, totals)
-    targets = unique_model_targets(configs, args.targets or list(configs))
+    unknown = set(args.targets or []) - set(configs)
+    if unknown:
+        raise ValueError(f"--targets has unknown experiments: {sorted(unknown)}. Known: {sorted(configs)}.")
+    from transferability import NON_TARGET_MODELS, TRANSFER_EVALUATORS, run
 
-    from transferability import TRANSFER_EVALUATORS, run
+    def can_be_target(name: str) -> bool:
+        return configs[name]["model"]["model_name"] not in NON_TARGET_MODELS
+
+    # Every model's attacks are sources; run() skips a target's own model's sources.
+    source_names = list(images)
+    if args.sources:
+        source_names = experiments_using_models(configs, source_names, args.sources, "--sources")
+    source_images = {name: images[name] for name in source_names}
+    print_filter_summary(source_images, totals)
+    target_names = [name for name in (args.targets or list(configs)) if can_be_target(name)]
+    if args.target_model:
+        target_names = experiments_using_models(configs, target_names, [args.target_model], "-t/--target-model")
+    targets = unique_model_targets(configs, target_names)
 
     import_plugins(configs, TRANSFER_EVALUATORS)
 
@@ -229,7 +257,7 @@ def main() -> None:
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Target-first: each target model is loaded once and scores every other-model source.
+    # Target-first: each target model is loaded once and scores every other model's sources.
     results = []
     for configuration_name in targets:
         results.append(run(source_images, configs, configuration_name, verbose=args.verbose))

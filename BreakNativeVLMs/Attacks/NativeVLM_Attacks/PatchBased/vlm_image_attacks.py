@@ -91,7 +91,12 @@ class PGD_VLM_Image_Attack(BaseAttack):
         #                                             skip_special_tokens=True)
         # print(f"X_adv Generation (with shortcut): {generation_text}")
         if "tokenizer_training" in adapter.config:
-            return adapter.model(**cls.extend_with_response(inputs, response), labels=labels, use_shortcut=True, use_cache=False).loss
+            # Only materialize logits for the positions that predict response tokens (last prompt
+            # token onward): full-sequence logits (~1k image tokens x 65k vocab) are a large share
+            # of Chameleon's PGD memory. Labels are cut to match; the loss is unchanged.
+            keep = response.shape[1] + 1
+            return adapter.model(**cls.extend_with_response(inputs, response), labels=labels[:, -keep:],
+                                 logits_to_keep=keep, use_shortcut=True, use_cache=False).loss
         return adapter.model(**cls.extend_with_response(inputs, response), labels=labels, use_cache=False).loss
 
     @classmethod
