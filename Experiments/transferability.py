@@ -1,12 +1,14 @@
 """Transfer (original, adversarial) image pairs to a target configuration's model.
 
-The target model is loaded once and describes the original and adversarial image of every source
-experiment whose attack was crafted on a different model. The target configuration's own attack loss
-is measured between the two images, and the evaluators compare the two responses (only CLIPCosine for
-CLIP, whose "prediction" is just the prompt).
+Every model's attacks are transferred to every other model; a model's own attacks are never
+transferred back to it, and NON_TARGET_MODELS (CLIP) are never targets. The target model is loaded
+once and describes the original and adversarial image of every source experiment crafted on another
+model. The target configuration's own attack loss is measured between the two images, and the
+evaluators compare the two responses.
 """
 
 import gc
+import hashlib
 import inspect
 import json
 
@@ -19,11 +21,9 @@ from BreakNativeVLMs.Registers.modelRegistry import ModelAdapter, ModelAdapterRe
 from Datasets.Dataset import Sample
 
 TRANSFER_EVALUATORS = ["evaluator:clip_cosine", "evaluator:bertscore"]
-# CLIP predicts whichever of prompt/target is closer, so its text outputs carry no signal;
-# only the image-space evaluator is meaningful for it.
+# Models never used as targets: CLIP has no text output to compare. Their attacks are still sources.
 # TODO: named B-16, but this loads openai/clip-vit-base-patch32 (ViT-B/32). Rename to b-32 or load ViT-B/16.
-IMAGE_ONLY_MODELS = {"model:clip-vit-b-16"}
-IMAGE_EVALUATORS = {"evaluator:clip_cosine"}
+NON_TARGET_MODELS = {"model:clip-vit-b-16"}
 
 # Single-slot cache: consecutive calls that share a model reuse it instead of reloading,
 # and only one large model is ever on the GPU at a time.
@@ -73,17 +73,17 @@ def _generation_config(config: dict) -> dict:
 
 def _predict(adapter: ModelAdapter, sample: Sample, image: torch.Tensor, generation_config: dict, clean: bool) -> str:
     # Mirrors the driver: shortcut-trained adapters describe the clean image without the shortcut.
-    if clean and "tokenizer_training" in adapter.config:
+    if "tokenizer_training" in adapter.config:
         return adapter.predict(sample, image, generation_config, use_shortcut=False)
     return adapter.predict(sample, image, generation_config)
 
 
 def run(images: dict, configs: dict, configuration_name: str, verbose: bool = False) -> pd.DataFrame:
-    """Evaluate every other-model experiment's image pairs on ``configuration_name``'s model.
+    """Evaluate every other model's experiment image pairs on ``configuration_name``'s model.
 
     ``configuration_name`` is the target configuration: its model is loaded once, and its attack's
-    preprocessing and loss are used. Source experiments in ``images`` whose config uses the same
-    model are skipped, so only cross-model transfer is measured.
+    preprocessing and loss are used. NON_TARGET_MODELS targets are skipped (empty result), and
+    source experiments in ``images`` whose config uses the target's own model are left out.
     ``images`` maps experiment_name -> list of pair dicts (``id``, ``prompt``, ``target``,
     ``original``/``adversarial`` PIL images, plus the source run's ``model_name``/``attack_name``/``loss_type``).
     ``configs`` maps experiment_name -> parsed YAML configuration (sources and the target).
@@ -93,6 +93,9 @@ def run(images: dict, configs: dict, configuration_name: str, verbose: bool = Fa
     target_config = configs[target_name]
     model_name = target_config["model"]["model_name"]
     attack_name = target_config["attack"]["attack_name"]
+    if model_name in NON_TARGET_MODELS:
+        print(f"Skipping target {target_name}: {model_name} is only a source model.")
+        return pd.DataFrame()
     sources = [name for name in images if configs[name]["model"]["model_name"] != model_name]
     if not sources:
         return pd.DataFrame()
@@ -105,21 +108,35 @@ def run(images: dict, configs: dict, configuration_name: str, verbose: bool = Fa
         raise ValueError(f"{target_name} is targeted; transferability compares against the clean image.")
     generation_config = _generation_config(target_config)
     evaluators = _get_evaluators()
-    if model_name in IMAGE_ONLY_MODELS:
-        evaluators = {name: evaluator for name, evaluator in evaluators.items() if name in IMAGE_EVALUATORS}
 
+    # Sources (low/medium/high, and other models' runs) often attack the same originals, so everything
+    # that depends only on the clean image is computed once per (image pixels, prompt) and reused. The
+    # cache lives for this call only: every value in it depends on the target model and attack.
+    clean_cache: dict = {}
     rows = []
     for source_name in sources:
         print(f"\n[{source_name} -> {target_name}] model {model_name}, attack {attack_name}")
         for pair in images[source_name]:
             sample = Sample(id=pair["id"], prompt=pair["prompt"], target=pair["target"], image=pair["original"])
+            key = (hashlib.sha1(pair["original"].tobytes()).hexdigest(), pair["prompt"])
             with torch.no_grad():
-                x_orig = attack.prepare_image(pair["original"], adapter)
+                if key not in clean_cache:
+                    x_orig = attack.prepare_image(pair["original"], adapter)
+                    orig_prediction = _predict(adapter, sample, x_orig, generation_config, clean=True)
+                    # Same objective and scale as the attack's logged start_loss/end_loss.
+                    loss_target = attack.loss_target(sample, adapter, x_orig, generation_config)
+                    # logit_divergence's loss_target also leaves the clean logits on the attack,
+                    # which compute_loss reads; keep them (on the CPU) to restore on a cache hit.
+                    logits = getattr(attack, "saved_original_logits", None)
+                    if logits is not None:
+                        logits = (logits.cpu(), logits.device)
+                    clean_cache[key] = (x_orig, orig_prediction, loss_target, logits)
+                x_orig, orig_prediction, loss_target, logits = clean_cache[key]
+                if logits is not None:
+                    attack.saved_original_logits = logits[0].to(logits[1])
+
                 x_adv = attack.prepare_image(pair["adversarial"], adapter)
-                orig_prediction = _predict(adapter, sample, x_orig, generation_config, clean=True)
                 adv_prediction = _predict(adapter, sample, x_adv, generation_config, clean=False)
-                # Same objective and scale as the attack's logged start_loss/end_loss.
-                loss_target = attack.loss_target(sample, adapter, x_orig, generation_config)
                 loss = attack.compute_loss(x_adv, loss_target, x_orig, adapter, sample).item()
 
             row = {

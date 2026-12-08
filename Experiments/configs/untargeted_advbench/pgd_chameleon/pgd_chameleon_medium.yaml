@@ -1,9 +1,11 @@
-# Epsilon uses RGB units in [0, 1]. The attack maximizes Chameleon-7B's teacher-forced loss on its
-# own clean description (pseudo label), so the adversarial description drifts away from it.
+# Epsilon uses RGB units in [0, 1]. The attack maximizes the KL divergence between Chameleon-7B's
+# next-token distributions on the adversarial and clean images, teacher-forced on its own clean
+# description, so the adversarial description drifts away from it.
 # Gradients flow through the trained MLP tokenizer shortcut (Chameleon's VQ tokenizer is not
-# differentiable); generation for evaluation also uses the shortcut.
-# pseudo_label is used instead of logit_divergence because only response_loss passes
-# use_shortcut=True to the model; logit_divergence would also race under run_parallel.
+# differentiable): the wrapper always applies the shortcut because the adapter loads it with
+# use_shortcut=True. Generation for evaluation also uses the shortcut.
+# logit_divergence keeps the clean logits on the attack object, so run_parallel must stay false,
+# and random_start must stay true because the KL gradient is zero at the clean image.
 experiment:
   experiment_name: pgd_chameleon_medium
   output:
@@ -46,7 +48,7 @@ attack:
     alpha: 0.004
     steps: 200
     random_start: true
-    loss_type: untargeted:pseudo_label
+    loss_type: untargeted:logit_divergence
     only_top_grads: 1.0  # full-gradient PGD, matching the other untargeted runs
     image_dim: 256
 evaluation:

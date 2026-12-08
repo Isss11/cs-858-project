@@ -1,4 +1,9 @@
 """Run a selected experiment with the craft_adv adapter workflow."""
+import os
+
+# Must be set before CUDA initializes; reduces fragmentation OOMs on large models (e.g. Chameleon-7B PGD).
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 import torch
 import argparse
 import sys

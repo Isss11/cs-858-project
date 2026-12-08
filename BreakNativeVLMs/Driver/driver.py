@@ -191,7 +191,7 @@ def run(config: dict) -> list[Record]:
 
         kwargs = {}
         if "device" in inspect.signature(evaluator_class).parameters:
-            kwargs["device"] = "cuda"
+            kwargs["device"] = "cpu"
         
         evaluators[name] = evaluator_class(**kwargs)
         print(f"Initialized evaluator {name}.")
