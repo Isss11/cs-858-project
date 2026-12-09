@@ -33,6 +33,24 @@ Run a project file with:
 uv run <path-to-file>
 ```
 
+### Run an Experiment
+
+We conducted several experiments, all of which can be accessed in [the Experiments/configs directory](Experiments/configs/).
+All of the untargeted experimental configurations are located in [Experiments/configs/untargeted_advbench](Experiments/configs/untargeted_advbench).
+The targeted experimental configurations can be identified by model name and are in the parent directory.
+
+They can each be run by updating the YAML file in [SELECTED_CONFIG](Experiments/SELECTED_CONFIG), and then running:
+
+```sh
+uv run Experiments/run_driver.py
+```
+
+In the parent directory.
+
+### Transferability Testing
+
+We test untargeted transferability by running [run_transferability.py](Experiments/run_transferability.py). Targeted transferability is run through [run_driver.py](Experiments/run_driver.py) when there is a `transferability` configuration in the targeted attack's YAML file.
+
 ### Set-up Hugging Face
 
 In order to access datasets programtically, you will need to create a Hugging Face account.
