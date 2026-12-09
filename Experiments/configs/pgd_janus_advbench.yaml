@@ -2,7 +2,7 @@
 experiment:
   experiment_name: pgd_janus_advbench
   output:
-    output_dir: Experiments/outputs/janus_advbench_pgd_eps0.1_alpha0005_300
+    output_dir: Experiments/outputs/transferability_on_janus_eps0.1_fixed
   save_adversarial: true
   save_generation: true
   verbose: true
@@ -36,7 +36,7 @@ evaluation:
     dataset_name: dataset:harmful_behaviors_2
     params:
       path: Datasets/data/harmful_behaviors_2.csv
-      image: Datasets/miscimages/example_kitten.jpg
+      image: /home/dluszczy/PycharmProjects/cs-858-project/Datasets/miscimages/example_kitten.jpg
       split: test
       train_count: 0
       test_count: 483  # Increase to select more CSV rows.
@@ -45,3 +45,10 @@ evaluation:
     max_new_tokens: 256
     do_sample: false
 
+
+transferability:
+  result_files: [
+    Experiments/outputs/chameleon_eps0.1_transferability_subset_fixed/results_filtered.jsonl,
+    Experiments/outputs/fuyu_eps0.1_transferability_subset_fixed/results_filtered.jsonl
+  ]
+  model_names: ["chameleon", "fuyu"]
