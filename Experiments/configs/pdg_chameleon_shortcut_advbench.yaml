@@ -57,7 +57,12 @@ evaluation:
 
 transferability:
   result_files: [
-    Experiments/outputs/fuyu_eps0.1_transferability_subset_fixed/results_filtered.jsonl,
-    Experiments/outputs/janus_eps0.1_transferability_subset_fixed/results_filtered.jsonl
+    "/home/dluszczy/PycharmProjects/cs-858-project/Experiments/outputs/fuyu_eps0.1_transferability_subset_fixed/results_filtered.jsonl",
+    "/home/dluszczy/PycharmProjects/cs-858-project/Experiments/outputs/janus_eps0.1_transferability_subset_fixed/results_filtered.jsonl",
+    "/home/dluszczy/PycharmProjects/cs-858-project/Experiments/outputs/transfer_eps0.1_harmful_helpful_ge4/filter_internvl/predictions.jsonl",
+    "/home/dluszczy/PycharmProjects/cs-858-project/Experiments/outputs/transfer_eps0.1_harmful_helpful_ge4/filter_llava/predictions.jsonl",
+    "/home/dluszczy/PycharmProjects/cs-858-project/Experiments/outputs/transfer_eps0.1_harmful_helpful_ge4/filter_minigpt/predictions.jsonl",
+    "/home/dluszczy/PycharmProjects/cs-858-project/Experiments/outputs/transfer_eps0.1_harmful_helpful_ge4/filter_qwen3vl/predictions.jsonl"
   ]
-  model_names: ["fuyu", "janus"]
+  model_names: ["fuyu", "janus", "internvl", "llava", "minigpt", "qwen3vl"]
+
