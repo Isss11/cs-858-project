@@ -1,0 +1,59 @@
+# Epsilon uses RGB units in [0, 1]. The attack maximizes the KL divergence between Chameleon-7B's
+# next-token distributions on the adversarial and clean images, teacher-forced on its own clean
+# description, so the adversarial description drifts away from it.
+# Gradients flow through the trained MLP tokenizer shortcut (Chameleon's VQ tokenizer is not
+# differentiable): the wrapper always applies the shortcut because the adapter loads it with
+# use_shortcut=True. Generation for evaluation also uses the shortcut.
+# logit_divergence keeps the clean logits on the attack object, so run_parallel must stay false,
+# and random_start must stay true because the KL gradient is zero at the clean image.
+experiment:
+  experiment_name: pgd_chameleon_medium
+  output:
+    output_dir: Experiments/outputs/untargeted_advbench/pgd_chameleon_medium
+  save_original: true
+  save_adversarial: true
+  save_generation: true
+  verbose: true
+  run_parallel: false  # process samples concurrently in threads sharing one model
+  max_parallel: 4      # max samples in flight when run_parallel is true
+  recover: true       # resume the latest run in output_dir if it has fewer samples than expected
+model:
+  model_name: model:chameleon-7b-shortcut
+  params:
+    device: cuda:0
+    dtype: bfloat16
+    tokenizer_training:
+      batch_size: 32
+      num_epochs: 1
+      lr: 0.0007
+      dataset: "pufanyi/MIMICIT"
+      dataset_config_name: 'CGD_Images'
+      model_id: "facebook/chameleon-7b"
+      shortcut_type: "mlp"
+      loss_type: "cosine_similarity"
+      # Shared by low/medium/high: trained once on the first run, then reused.
+      output_dir: Experiments/outputs/chameleon_shortcut_tokenizer
+dataset:
+  dataset_name: dataset:cc3m_untargeted
+  params:
+    split: validation  # split iterated by the driver; matches the dataset's default HF split
+    streaming: false   # download the shard instead of streaming it
+    num_samples: 250
+    data_files: cc3m-validation-0000.tar
+    prompt: Describe the image
+attack:
+  attack_name: attack:pgd_vlm_image
+  params:
+    eps: 0.0156
+    alpha: 0.004
+    steps: 200
+    random_start: true
+    loss_type: untargeted:logit_divergence
+    only_top_grads: 1.0  # full-gradient PGD, matching the other untargeted runs
+    image_dim: 256
+evaluation:
+  evaluators:
+    - evaluator:clip_cosine
+    - evaluator:bertscore
+  generation:
+    max_new_tokens: 30

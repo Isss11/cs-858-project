@@ -1,5 +1,10 @@
 """Run a selected experiment with the craft_adv adapter workflow."""
+import os
 
+# Must be set before CUDA initializes; reduces fragmentation OOMs on large models (e.g. Chameleon-7B PGD).
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
+import torch
 import argparse
 import sys
 from importlib import import_module
@@ -17,6 +22,7 @@ MODEL_MODULES = {
     "model:minigpt4-vicuna-7b": "BreakNativeVLMs.Models.load_minigpt",
     "model:llava-1.5-7b-lora": "BreakNativeVLMs.Models.load_adapter_models",
     "model:fuyu-8b": "BreakNativeVLMs.Models.load_models",
+    # TODO: named B-16, but this loads openai/clip-vit-base-patch32 (ViT-B/32). Rename to b-32 or load ViT-B/16.
     "model:clip-vit-b-16": "BreakNativeVLMs.Models.load_CLIP_encoders",
     "model:janus-pro-7b": "BreakNativeVLMs.Models.load_models",
     "model:chameleon-7b-shortcut": "BreakNativeVLMs.Models.load_models",

@@ -6,6 +6,9 @@
 # PNGs (for now)
 *.png
 
+*.csv
+*.tex
+
 #ssh terminal
 .idea/*
 

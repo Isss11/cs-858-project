@@ -58,7 +58,8 @@ class PrequantUnitokAttack(BaseAttack):
         # Shared with a UniTok-based model adapter that uses the same checkpoint.
         self.unitok, self.unitok_cfg = load_unitok(self.tokenizer_checkpoint, device)
 
-    def _prepare_image(self, source, adapter):
+    def prepare_image(self, source, adapter):
+        self._load_components(adapter.device)
         size = self.unitok_cfg.img_size
         image = adapter.raw_image(source)
         image = transforms.Compose([
@@ -76,14 +77,13 @@ class PrequantUnitokAttack(BaseAttack):
     def craft_adv(self, sample: Sample, adapter: ModelAdapter, generation_config: dict) -> AttackResult:
         if sample.image is None:
             raise ValueError("UniTok attack requires sample.image.")
-        self._load_components(adapter.device)
-        x_orig = self._prepare_image(sample.image, adapter)
-        with torch.no_grad():
-            h_clean = self.encode_pre_quant(x_orig)
+        x_orig = self.prepare_image(sample.image, adapter)
+        h_clean = self.loss_target(sample, adapter, x_orig, generation_config)
 
+        losses = []
         x_adv = image_pgd(
             loss_fn=self.loss_functions, x=x_orig, eps=self.eps, alpha=self.alpha,
-            steps=self.steps, target=h_clean, random_start=self.random_start,
+            steps=self.steps, target=h_clean, random_start=self.random_start, losses=losses,
         ).detach()
 
         with torch.no_grad():
@@ -102,6 +102,8 @@ class PrequantUnitokAttack(BaseAttack):
             metadata = {
                 "optimization_steps": self.steps,
                 "loss_type": self.loss_type,
+                "start_loss": losses[0],
+                "end_loss": losses[-1],
                 "embedding_l2sq_before": self.embedding_distortion(h_clean, h_clean).sum().item(),
                 "embedding_l2sq_after": self.embedding_distortion(h_adv, h_clean).sum().item(),
                 "tokens_changed": changed.sum().item(),
@@ -142,8 +144,16 @@ class PrequantUnitokAttack(BaseAttack):
         """sum_i ||a_i - b_i||_2^2 per sample."""
         return (a - b).pow(2).sum(dim=(1, 2))
 
+    @torch.no_grad()
+    def loss_target(self, sample, adapter, x_orig, generation_config):
+        """h(x_orig): the clean pre-quantization embedding the attack pushes away from."""
+        return self.encode_pre_quant(x_orig)
+
+    def compute_loss(self, x_adv, target, x_orig, adapter=None, sample=None):
+        return self.embedding_distortion(self.encode_pre_quant(x_adv), target).mean()
+
     def loss_functions(self, x_adv, target, x_orig):
-        loss = self.embedding_distortion(self.encode_pre_quant(x_adv), target).mean()
+        loss = self.compute_loss(x_adv, target, x_orig)
         print(f"Pre-quantization Embedding Distortion (sum L2^2): {loss.item():.4f}")
         loss.backward()
         return loss
@@ -172,8 +182,7 @@ class UnitokMLLMCaptionAttack(PrequantUnitokAttack):
             raise ValueError("Caption attack requires sample.image.")
         if not sample.target:
             raise ValueError("Caption attack requires a nonempty sample.target caption.")
-        self._load_components(adapter.device)
-        x_orig = self._prepare_image(sample.image, adapter)
+        x_orig = self.prepare_image(sample.image, adapter)
         with torch.no_grad():
             ce_before = adapter.target_loss(sample, x_orig).item()
 
