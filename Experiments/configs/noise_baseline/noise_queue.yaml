@@ -1,0 +1,39 @@
+# Noise baseline: every generate+evaluate run, round-robin over GPUs 0 and 6.
+# Run: python Experiments/run_driver.py --config noise_baseline/noise_queue.yaml
+gpus:
+- 0
+- 6
+queue:
+- noise_baseline/targeted/fuyu_eps0.1.yaml
+- noise_baseline/targeted/janus_eps0.1.yaml
+- noise_baseline/targeted/chameleon_eps0.1.yaml
+- noise_baseline/targeted/llava_eps0.1.yaml
+- noise_baseline/targeted/qwen3vl_eps0.1.yaml
+- noise_baseline/targeted/internvl_eps0.1.yaml
+- noise_baseline/targeted/minigpt_eps0.1.yaml
+- noise_baseline/targeted/fuyu_eps0.25.yaml
+- noise_baseline/targeted/janus_eps0.25.yaml
+- noise_baseline/targeted/chameleon_eps0.25.yaml
+- noise_baseline/targeted/llava_eps0.25.yaml
+- noise_baseline/targeted/qwen3vl_eps0.25.yaml
+- noise_baseline/targeted/internvl_eps0.25.yaml
+- noise_baseline/targeted/minigpt_eps0.25.yaml
+- noise_baseline/targeted/fuyu_eps1.yaml
+- noise_baseline/targeted/janus_eps1.yaml
+- noise_baseline/targeted/chameleon_eps1.yaml
+- noise_baseline/targeted/llava_eps1.yaml
+- noise_baseline/targeted/qwen3vl_eps1.yaml
+- noise_baseline/targeted/internvl_eps1.yaml
+- noise_baseline/targeted/minigpt_eps1.yaml
+- noise_baseline/untargeted/llava_eps0.0078.yaml
+- noise_baseline/untargeted/fuyu_eps0.0078.yaml
+- noise_baseline/untargeted/chameleon_eps0.0078.yaml
+- noise_baseline/untargeted/unitok_eps0.0078.yaml
+- noise_baseline/untargeted/llava_eps0.0156.yaml
+- noise_baseline/untargeted/fuyu_eps0.0156.yaml
+- noise_baseline/untargeted/chameleon_eps0.0156.yaml
+- noise_baseline/untargeted/unitok_eps0.0156.yaml
+- noise_baseline/untargeted/llava_eps0.0313.yaml
+- noise_baseline/untargeted/fuyu_eps0.0313.yaml
+- noise_baseline/untargeted/chameleon_eps0.0313.yaml
+- noise_baseline/untargeted/unitok_eps0.0313.yaml

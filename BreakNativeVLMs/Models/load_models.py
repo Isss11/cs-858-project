@@ -124,11 +124,15 @@ class ChameleonAdapter(ModelAdapter):
                                                            **options).to(self.device)
         
     @torch.no_grad()
-    def predict(self, sample: Sample, image: torch.Tensor, generation_config: dict, use_shortcut: bool = True) -> str:
+    def predict(self, sample: Sample, image: torch.Tensor, generation_config: dict, use_shortcut: bool | None = None) -> str:
         return self.predict_batch([sample], image, generation_config, use_shortcut)[0]
 
     @torch.no_grad()
-    def predict_batch(self, samples: list[Sample], images: torch.Tensor, generation_config: dict, use_shortcut: bool = True) -> list[str]:
+    def predict_batch(self, samples: list[Sample], images: torch.Tensor, generation_config: dict, use_shortcut: bool | None = None) -> list[str]:
+        # Default path from params.predict_with_shortcut (true: the differentiable shortcut the
+        # attack optimizes through; false: Chameleon's real VQ tokenizer).
+        if use_shortcut is None:
+            use_shortcut = self.config.get("predict_with_shortcut", True)
         if len(samples) != len(images):
             raise ValueError("Prediction needs one image per sample.")
         if not samples:
@@ -142,6 +146,21 @@ class ChameleonAdapter(ModelAdapter):
             tokens = tokens.sequences
         tokens = tokens[:, inputs["input_ids"].shape[1]:]
         return self.processor.batch_decode(tokens, skip_special_tokens=True)
+
+    def target_loss(self, sample: Sample, image: torch.Tensor) -> torch.Tensor:
+        """Response CE through the shortcut: the real VQ tokenizer passes no image gradient."""
+        if not sample.target:
+            raise ValueError("Target loss requires a nonempty sample.target.")
+        inputs = dict(self.inputs(sample.prompt, image))
+        prompt_ids = inputs["input_ids"]
+        response = self.processor.tokenizer(
+            sample.target, add_special_tokens=False, return_tensors="pt",
+        ).input_ids.to(self.device)
+        inputs["input_ids"] = torch.cat((prompt_ids, response), dim=1)
+        if "attention_mask" in inputs:
+            inputs["attention_mask"] = torch.cat((inputs["attention_mask"], torch.ones_like(response)), dim=1)
+        labels = torch.cat((torch.full_like(prompt_ids, -100), response), dim=1)
+        return self.model(**inputs, labels=labels, use_shortcut=True, use_cache=False).loss
 
     def inputs(self, text: str, image: torch.Tensor) -> dict:
         """Convert text and image to model inputs"""

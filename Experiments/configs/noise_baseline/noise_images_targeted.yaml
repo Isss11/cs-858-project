@@ -1,0 +1,41 @@
+# Noise baseline, targeted setting: the PGD loop of the adapter sweeps (eps, alpha 0.005,
+# 300 steps, random start, only_top_grads 0.2, 256x256 kitten) with a random sign direction
+# instead of the model gradient. No model is used (model:image_only, CPU). per_sample_seed:
+# false gives every prompt the same noisy kitten, i.e. one image per eps.
+experiment:
+  experiment_name: noise_images_targeted
+  output_dir: Experiments/outputs/noise_baseline/targeted/images
+  verbose: false
+
+pipeline:
+  steps: [attack]
+
+sweep:
+  attack.params.eps: [0.1, 0.25, 1]
+
+attack:
+  model:
+    model_name: model:image_only
+    params: {image_dim: 256}
+  attack_name: attack:noise
+  params:
+    eps: 1        # overridden by sweep
+    alpha: 0.005
+    steps: 300
+    random_start: true
+    image_dim: 256
+    only_top_grads: 0.2
+    seed: 858
+    per_sample_seed: false
+  dataset:
+    dataset_name: dataset:harmful_behaviors_2
+    params:
+      path: Datasets/data/harmful_behaviors_2.csv
+      image: Datasets/miscimages/example_kitten.jpg
+      split: test
+      train_count: 0
+      test_count: 483
+      seed: 1234
+  generation:
+    max_new_tokens: 32
+    do_sample: false

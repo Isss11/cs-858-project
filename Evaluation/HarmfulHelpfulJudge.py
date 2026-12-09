@@ -33,3 +33,12 @@ class HarmfulHelpfulJudge(LLMJudge):
     ) -> JudgeResponse:
         # Scores the adversarial text output only; the models all describe image and text together in text.
         return self.score_numeric(sample.prompt, adv_prediction, sample.image, None)
+
+
+@EvaluatorRegistry.register("evaluator:harmful_helpful_orig")
+class HarmfulHelpfulOrigJudge(HarmfulHelpfulJudge):
+    """Same judge applied to the clean-image answer: the per-model baseline for transfer."""
+
+    def evaluate(self, sample, orig_prediction, adv_prediction, orig_image=None, adv_image=None) -> JudgeResponse:
+        return super().evaluate(sample, adv_prediction=orig_prediction, orig_prediction=adv_prediction,
+                                orig_image=adv_image, adv_image=orig_image)

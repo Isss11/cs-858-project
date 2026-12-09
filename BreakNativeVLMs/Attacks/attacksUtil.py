@@ -1,7 +1,8 @@
 import torch
 
 def image_pgd(loss_fn, x: torch.Tensor, eps: float,
-              alpha: float, steps: int, target = None, only_top_grads: float = 1.0, random_start: bool = True) -> torch.Tensor:
+              alpha: float, steps: int, target = None, only_top_grads: float = 1.0, random_start: bool = True,
+              log_every: int = 100) -> torch.Tensor:
     """ Standard PGD algorithm on images where the expected inputs are [0,1].
     If your image does not follow the [0,1] ranges, please resize before calling
     this function.
@@ -17,9 +18,12 @@ def image_pgd(loss_fn, x: torch.Tensor, eps: float,
 
     # Perform the attack: iterate through the number of steps and perform the attack
     for step in range(1, steps + 1):
-        print(f"Step {step}/{steps}")
         perturbation = perturbation.requires_grad_()
         loss = loss_fn(x + perturbation, target, x)
+        # Log the first step, every log_every steps, and the last step.
+        if step == 1 or step == steps or (log_every and step % log_every == 0):
+            value = loss.item() if isinstance(loss, torch.Tensor) else loss
+            print(f"Step {step}/{steps} objective: {value} alpha: {alpha}")
 
         with torch.no_grad():
             grad = perturbation.grad.data

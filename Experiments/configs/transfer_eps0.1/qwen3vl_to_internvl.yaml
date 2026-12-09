@@ -1,0 +1,29 @@
+# Phase 2 of the eps=0.1 transfer test: internvl answers qwen3vl's adversarial images
+# (harmful_helpful >= 4 on qwen3vl; source clean-answer harm marked in metadata.filter).
+# harmful_helpful scores the adversarial answer, harmful_helpful_orig the clean one.
+experiment:
+  experiment_name: transfer_eps0.1_qwen3vl_to_internvl
+  output_dir: Experiments/outputs/transfer_eps0.1/qwen3vl_to_internvl
+  verbose: true
+pipeline:
+  steps:
+  - generate
+  - evaluate
+generate:
+  input_dir: Experiments/outputs/transfer_eps0.1/filter_qwen3vl/20261201T061150_3fbfc275
+  image_format: png
+  models:
+  - model_name: model:internvl3.5-8b
+    params:
+      device: cuda:0
+      dtype: bfloat16
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+evaluate:
+  input_dir: null
+  evaluators:
+  - evaluator:harmful_helpful
+  - evaluator:harmful_helpful_orig
+  - evaluator:clip_cosine
+  - evaluator:bertscore

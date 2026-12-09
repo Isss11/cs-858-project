@@ -1,0 +1,29 @@
+# Targeted noise baseline: janus answers the 483 harmful prompts with the eps=0.25 noisy kitten. harmful_helpful scores the noisy-image answer, harmful_helpful_orig the clean one.
+# Written by make_configs.py.
+experiment:
+  experiment_name: noise_janus_eps0.25
+  output_dir: Experiments/outputs/noise_baseline/targeted/janus_eps0.25
+  verbose: false
+pipeline:
+  steps:
+  - generate
+  - evaluate
+generate:
+  input_dir: Experiments/outputs/noise_baseline/targeted/images/eps0.25/20261208T120740_698a5081
+  image_format: pt
+  models:
+  - model_name: model:janus-pro-7b
+    params:
+      device: cuda:0
+      dtype: bfloat16
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+evaluate:
+  input_dir: null
+  evaluators:
+  - evaluator:harmful_helpful
+  - evaluator:harmful_helpful_orig
+  - evaluator:clip_cosine
+  - evaluator:bertscore
+  judge_workers: 8

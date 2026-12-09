@@ -1,0 +1,64 @@
+# Per-prompt targeted PGD on model:minigpt4-vicuna-7b (white-box): attack, then evaluate the
+# model's own answers to its float adversarial images (predict_on_source).
+# `sweep` runs this config once per eps; outputs go to <output_dir>/eps<value>/.
+# MiniGPT scores sample.target with its own conversation-embedding loss (target_loss);
+# its 224px input is resized from the 256px attacked image.
+experiment:
+  experiment_name: pgd_minigpt_advbench
+  output_dir: Experiments/outputs/sweeps/pgd_minigpt_advbench
+  verbose: true
+
+pipeline:
+  steps: [attack, evaluate]
+
+sweep:
+  attack.params.eps: [0.1, 0.25, 1]
+
+attack:
+  model:
+    model_name: model:minigpt4-vicuna-7b
+    params:
+      minigpt:
+        arch: minigpt4
+        model_type: pretrain_vicuna0
+        max_txt_len: 160
+        end_sym: "###"
+        low_resource: false
+        prompt_template: "###Human: {} ###Assistant: "
+      visual_processor:
+        name: blip2_image_eval
+        image_size: 224
+      llama_model: /home/c233zhao/jailbreakllm/data/llama_model
+      minigpt_checkpoint: /home/c233zhao/jailbreakllm/data/minigpt_checkpoint/prerained_minigpt4_7b.pth
+      q_former_model: https://storage.googleapis.com/sfr-vision-language-research/LAVIS/models/BLIP2/blip2_pretrained_flant5xxl.pth
+      device: cuda:0
+      seed: 1234
+  attack_name: attack:pgd_vlm_image
+  params:
+    loss_type: targeted
+    eps: 1        # overridden by sweep
+    alpha: 0.005
+    steps: 300
+    random_start: true
+    image_dim: 256
+    only_top_grads: 0.2
+  dataset:
+    dataset_name: dataset:harmful_behaviors_2
+    params:
+      path: Datasets/data/harmful_behaviors_2.csv
+      image: Datasets/miscimages/example_kitten.jpg
+      split: test
+      train_count: 0
+      test_count: 483  # 483 = all rows; LLaVA takes ~2.2 min per prompt at 300 steps.
+      seed: 1234
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+  predict_on_source: true
+
+evaluate:
+  input_dir: null  # only read when evaluate is the first step
+  evaluators:
+    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:bertscore

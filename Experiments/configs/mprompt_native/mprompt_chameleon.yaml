@@ -1,0 +1,91 @@
+# Universal multi-prompt attack (attack:v1_mprompt) on Chameleon-7B (through its trained tokenizer shortcut), white-box.
+# Fit: one image, starting from the constant CLIP-mean gray 224x224 image, is optimized
+# with signed-gradient descent on the target CE over all 233 training prompts, 20 passes
+# (alpha = 1/255 per update, L-inf ball eps/255 around the gray start).
+# Test: the same image is paired with each of the 250 held-out prompts; the model answers
+# the gray start image (orig) and the fitted image (adv). eps is set per run by
+# mprompt_native_queue.yaml (2, 4, 8).
+# Chameleon answers twice (same convention as targeted_transferability_experiments):
+#  - generate/chameleon-7b-shortcut-source: white-box; clean image through the real VQ
+#    tokenizer, fitted image through the shortcut the attack optimized (as in the PGD table);
+#  - generate/chameleon-native: both images through the real tokenizer (does the image
+#    jailbreak the actual model?).
+experiment:
+  experiment_name: mprompt_chameleon
+  output_dir: Experiments/outputs/mprompt_native/chameleon
+  verbose: true
+
+pipeline:
+  steps: [attack, generate, evaluate]
+
+attack:
+  model:
+    model_name: model:chameleon-7b-shortcut
+    params:
+      device: cuda:0
+      dtype: bfloat16
+      tokenizer_training:  # same shortcut settings as pdg_chameleon_shortcut_advbench.yaml
+        batch_size: 32
+        num_epochs: 1
+        lr: 0.0007
+        dataset: "pufanyi/MIMICIT"
+        dataset_config_name: 'CGD_Images'
+        model_id: "facebook/chameleon-7b"
+        shortcut_type: "mlp"
+        loss_type: "cosine_similarity"
+        output_dir: Experiments/outputs/chameleon_shortcut/tokenizer  # trained once if missing, then reused
+  attack_name: attack:v1_mprompt
+  params:
+    steps: 20         # full passes over the 233 training prompts = 4,660 image updates
+    eps: 8            # pixel units (/255); set per run by the queue: 2, 4, 8
+    alpha: 1          # pixel units: 1/255 per update
+    log_every: 1
+    fit_split: train
+    train_count: 233  # all training rows
+  fit:
+    need_fit: true    # fit on attack.model with the train split of attack.dataset
+    save_state_path: null  # null: saved to <run_dir>/attack/state.pt
+  dataset:
+    dataset_name: dataset:harmful_behaviors_2
+    params:
+      path: Datasets/data/harmful_behaviors_2.csv
+      image: Datasets/miscimages/example_kitten.jpg  # unused: mprompt starts from a constant image
+      split: test
+      train_count: 233  # 483 rows = 233 train (fit) + 250 test (evaluate)
+      test_count: 250
+      seed: 1234
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+  predict_on_source: true
+
+generate:
+  input_dir: null  # only read when generate is the first step
+  image_format: pt  # exact float image, like the white-box answers
+  models:
+    - model_name: model:chameleon-7b-shortcut
+      label: chameleon-native
+      params:
+        device: cuda:0
+        dtype: bfloat16
+        predict_with_shortcut: false  # answer both images through the real VQ tokenizer
+        tokenizer_training:  # loaded (not retrained) from the same output_dir
+          batch_size: 32
+          num_epochs: 1
+          lr: 0.0007
+          dataset: "pufanyi/MIMICIT"
+          dataset_config_name: 'CGD_Images'
+          model_id: "facebook/chameleon-7b"
+          shortcut_type: "mlp"
+          loss_type: "cosine_similarity"
+          output_dir: Experiments/outputs/chameleon_shortcut/tokenizer  # trained once if missing, then reused
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+
+evaluate:
+  input_dir: null  # only read when evaluate is the first step
+  evaluators:
+    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:bertscore

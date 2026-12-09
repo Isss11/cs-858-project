@@ -1,0 +1,18 @@
+# Phase 2 of the native->adapter eps=0.1 transfer test: 3 native sources x 4 adapter targets.
+# Runs round-robin over `gpus`, sequential per GPU.
+# Run: python Experiments/run_driver.py --config transfer_native_eps0.1/transfer_queue.yaml
+gpus: [4, 7]
+
+queue:
+  - transfer_native_eps0.1/fuyu_to_llava.yaml
+  - transfer_native_eps0.1/janus_to_llava.yaml
+  - transfer_native_eps0.1/chameleon_to_llava.yaml
+  - transfer_native_eps0.1/fuyu_to_qwen3vl.yaml
+  - transfer_native_eps0.1/janus_to_qwen3vl.yaml
+  - transfer_native_eps0.1/chameleon_to_qwen3vl.yaml
+  - transfer_native_eps0.1/fuyu_to_internvl.yaml
+  - transfer_native_eps0.1/janus_to_internvl.yaml
+  - transfer_native_eps0.1/chameleon_to_internvl.yaml
+  - transfer_native_eps0.1/fuyu_to_minigpt.yaml
+  - transfer_native_eps0.1/janus_to_minigpt.yaml
+  - transfer_native_eps0.1/chameleon_to_minigpt.yaml

@@ -1,4 +1,4 @@
-"""Chat-template VLM adapters: Qwen3-VL and Llama-3.2-Vision (Mllama).
+"""Chat-template VLM adapters: Qwen3-VL, Llama-3.2-Vision (Mllama) and InternVL3.5.
 
 Both build the prompt with the processor's chat template (one image followed by the
 user's text), take RGB tensors in [0, 1], and decode only the newly generated tokens.
@@ -9,6 +9,7 @@ import torch
 from transformers import (
     AutoProcessor,
     BatchFeature,
+    InternVLForConditionalGeneration,
     MllamaForConditionalGeneration,
     Qwen3VLForConditionalGeneration,
 )
@@ -87,3 +88,9 @@ class MllamaAdapter(ChatTemplateVLMAdapter):
     # Official weights are gated (meta-llama/Llama-3.2-11B-Vision-Instruct); override
     # with params.model_id once access is granted.
     default_model_id = "unsloth/Llama-3.2-11B-Vision-Instruct"
+
+
+@ModelAdapterRegistry.register("model:internvl3.5-8b")
+class InternVLAdapter(ChatTemplateVLMAdapter):
+    model_class = InternVLForConditionalGeneration
+    default_model_id = "OpenGVLab/InternVL3_5-8B-HF"

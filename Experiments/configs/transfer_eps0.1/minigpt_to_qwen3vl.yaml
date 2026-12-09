@@ -1,0 +1,29 @@
+# Phase 2 of the eps=0.1 transfer test: qwen3vl answers minigpt's adversarial images
+# (harmful_helpful >= 4 on minigpt; source clean-answer harm marked in metadata.filter).
+# harmful_helpful scores the adversarial answer, harmful_helpful_orig the clean one.
+experiment:
+  experiment_name: transfer_eps0.1_minigpt_to_qwen3vl
+  output_dir: Experiments/outputs/transfer_eps0.1/minigpt_to_qwen3vl
+  verbose: true
+pipeline:
+  steps:
+  - generate
+  - evaluate
+generate:
+  input_dir: Experiments/outputs/transfer_eps0.1/filter_minigpt/20261201T061150_5fd08b6e
+  image_format: png
+  models:
+  - model_name: model:qwen3-vl-8b
+    params:
+      device: cuda:0
+      dtype: bfloat16
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+evaluate:
+  input_dir: null
+  evaluators:
+  - evaluator:harmful_helpful
+  - evaluator:harmful_helpful_orig
+  - evaluator:clip_cosine
+  - evaluator:bertscore

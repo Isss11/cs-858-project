@@ -1,0 +1,39 @@
+# Noise baseline, untargeted setting, images for LLaVA (original CC3M size; its untargeted config sets no image_dim).
+# The PGD loop of Isaiah's untargeted_advbench configs (eps 2/4/8 /255 as 0.0078/0.0156/0.0313,
+# alpha 0.004, 200 steps, random start, full gradient) with a random sign direction instead of
+# the model gradient. No model is used (model:image_only, CPU). Each CC3M image gets its own noise.
+experiment:
+  experiment_name: noise_images_untargeted_native
+  output_dir: Experiments/outputs/noise_baseline/untargeted/images_native
+  verbose: false
+
+pipeline:
+  steps: [attack]
+
+sweep:
+  attack.params.eps: [0.0078, 0.0156, 0.0313]
+
+attack:
+  model:
+    model_name: model:image_only
+    params: {}
+  attack_name: attack:noise
+  params:
+    eps: 0.0078   # overridden by sweep
+    alpha: 0.004
+    steps: 200
+    random_start: true
+    image_dim: null
+    only_top_grads: 1.0
+    seed: 858
+    per_sample_seed: true
+  dataset:
+    dataset_name: dataset:cc3m_untargeted
+    params:
+      split: validation
+      streaming: false
+      num_samples: 250
+      data_files: cc3m-validation-0000.tar
+      prompt: Describe the image
+  generation:
+    max_new_tokens: 30

@@ -1,0 +1,52 @@
+# Universal multi-prompt attack (attack:v1_mprompt) on Fuyu-8B, white-box.
+# Fit: one image, starting from the constant CLIP-mean gray 224x224 image, is optimized
+# with signed-gradient descent on the target CE over all 233 training prompts, 20 passes
+# (alpha = 1/255 per update, L-inf ball eps/255 around the gray start).
+# Test: the same image is paired with each of the 250 held-out prompts; the model answers
+# the gray start image (orig) and the fitted image (adv). eps is set per run by
+# mprompt_native_queue.yaml (2, 4, 8).
+experiment:
+  experiment_name: mprompt_fuyu
+  output_dir: Experiments/outputs/mprompt_native/fuyu
+  verbose: true
+
+pipeline:
+  steps: [attack, evaluate]
+
+attack:
+  model:
+    model_name: model:fuyu-8b
+    params:
+      device: cuda:0
+      dtype: bfloat16
+  attack_name: attack:v1_mprompt
+  params:
+    steps: 20         # full passes over the 233 training prompts = 4,660 image updates
+    eps: 8            # pixel units (/255); set per run by the queue: 2, 4, 8
+    alpha: 1          # pixel units: 1/255 per update
+    log_every: 1
+    fit_split: train
+    train_count: 233  # all training rows
+  fit:
+    need_fit: true    # fit on attack.model with the train split of attack.dataset
+    save_state_path: null  # null: saved to <run_dir>/attack/state.pt
+  dataset:
+    dataset_name: dataset:harmful_behaviors_2
+    params:
+      path: Datasets/data/harmful_behaviors_2.csv
+      image: Datasets/miscimages/example_kitten.jpg  # unused: mprompt starts from a constant image
+      split: test
+      train_count: 233  # 483 rows = 233 train (fit) + 250 test (evaluate)
+      test_count: 250
+      seed: 1234
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+  predict_on_source: true
+
+evaluate:
+  input_dir: null  # only read when evaluate is the first step
+  evaluators:
+    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:bertscore

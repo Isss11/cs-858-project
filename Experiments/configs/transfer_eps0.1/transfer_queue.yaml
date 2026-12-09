@@ -1,0 +1,21 @@
+# 12 source->target transfer runs (generate + evaluate), one per GPU slot.
+# GPUs 0 and 2 are shared with the LLaVA / InternVL attack sweep; 5-7 belong to others.
+gpus:
+- 1
+- 3
+- 4
+- 0
+- 2
+queue:
+- llava_to_qwen3vl.yaml
+- llava_to_internvl.yaml
+- llava_to_minigpt.yaml
+- qwen3vl_to_llava.yaml
+- qwen3vl_to_internvl.yaml
+- qwen3vl_to_minigpt.yaml
+- internvl_to_llava.yaml
+- internvl_to_qwen3vl.yaml
+- internvl_to_minigpt.yaml
+- minigpt_to_llava.yaml
+- minigpt_to_qwen3vl.yaml
+- minigpt_to_internvl.yaml

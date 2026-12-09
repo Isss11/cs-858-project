@@ -1,0 +1,47 @@
+# Untargeted noise baseline: chameleon describes 250 CC3M images with eps=0.0313 noise (BERT compares its clean and noisy descriptions).
+# Written by make_configs.py.
+experiment:
+  experiment_name: noise_chameleon_eps0.0313
+  output_dir: Experiments/outputs/noise_baseline/untargeted/chameleon_eps0.0313
+  verbose: false
+pipeline:
+  steps:
+  - generate
+  - evaluate
+generate:
+  input_dir: Experiments/outputs/noise_baseline/untargeted/images_256/eps0.0313/20261208T121218_21f0586a
+  image_format: pt
+  models:
+  - model_name: model:chameleon-7b-shortcut
+    label: chameleon-native
+    params:
+      device: cuda:0
+      dtype: bfloat16
+      predict_with_shortcut: false
+      clean_with_shortcut: false
+      tokenizer_training: &id001
+        batch_size: 32
+        num_epochs: 1
+        lr: 0.0007
+        dataset: pufanyi/MIMICIT
+        dataset_config_name: CGD_Images
+        model_id: facebook/chameleon-7b
+        shortcut_type: mlp
+        loss_type: cosine_similarity
+        output_dir: Experiments/outputs/chameleon_shortcut/tokenizer
+  - model_name: model:chameleon-7b-shortcut
+    label: chameleon-shortcut
+    params:
+      device: cuda:0
+      dtype: bfloat16
+      predict_with_shortcut: true
+      clean_with_shortcut: true
+      tokenizer_training: *id001
+  generation:
+    max_new_tokens: 30
+evaluate:
+  input_dir: null
+  evaluators:
+  - evaluator:clip_cosine
+  - evaluator:bertscore
+  judge_workers: 8

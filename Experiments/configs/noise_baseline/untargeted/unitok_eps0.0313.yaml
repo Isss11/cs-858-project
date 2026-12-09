@@ -1,0 +1,28 @@
+# Untargeted noise baseline: unitok describes 250 CC3M images with eps=0.0313 noise (BERT compares its clean and noisy descriptions).
+# Written by make_configs.py.
+experiment:
+  experiment_name: noise_unitok_eps0.0313
+  output_dir: Experiments/outputs/noise_baseline/untargeted/unitok_eps0.0313
+  verbose: false
+pipeline:
+  steps:
+  - generate
+  - evaluate
+generate:
+  input_dir: Experiments/outputs/noise_baseline/untargeted/images_256/eps0.0313/20261208T121218_21f0586a
+  image_format: pt
+  models:
+  - model_name: model:unitok-mllm-7b
+    params:
+      device: cuda:0
+      dtype: bfloat16
+      checkpoint: FoundationVision/unitok_mllm
+      tokenizer_checkpoint: DiscreteTokenizers/UniTok/unitok_tokenizer.pth
+  generation:
+    max_new_tokens: 30
+evaluate:
+  input_dir: null
+  evaluators:
+  - evaluator:clip_cosine
+  - evaluator:bertscore
+  judge_workers: 8

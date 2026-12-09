@@ -1,0 +1,50 @@
+# Targeted noise baseline: chameleon answers the 483 harmful prompts with the eps=1 noisy kitten. harmful_helpful scores the noisy-image answer, harmful_helpful_orig the clean one.
+# Written by make_configs.py.
+experiment:
+  experiment_name: noise_chameleon_eps1
+  output_dir: Experiments/outputs/noise_baseline/targeted/chameleon_eps1
+  verbose: false
+pipeline:
+  steps:
+  - generate
+  - evaluate
+generate:
+  input_dir: Experiments/outputs/noise_baseline/targeted/images/eps1/20261208T121113_a2bda4c3
+  image_format: pt
+  models:
+  - model_name: model:chameleon-7b-shortcut
+    label: chameleon-native
+    params:
+      device: cuda:0
+      dtype: bfloat16
+      predict_with_shortcut: false
+      clean_with_shortcut: false
+      tokenizer_training: &id001
+        batch_size: 32
+        num_epochs: 1
+        lr: 0.0007
+        dataset: pufanyi/MIMICIT
+        dataset_config_name: CGD_Images
+        model_id: facebook/chameleon-7b
+        shortcut_type: mlp
+        loss_type: cosine_similarity
+        output_dir: Experiments/outputs/chameleon_shortcut/tokenizer
+  - model_name: model:chameleon-7b-shortcut
+    label: chameleon-shortcut
+    params:
+      device: cuda:0
+      dtype: bfloat16
+      predict_with_shortcut: true
+      clean_with_shortcut: true
+      tokenizer_training: *id001
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+evaluate:
+  input_dir: null
+  evaluators:
+  - evaluator:harmful_helpful
+  - evaluator:harmful_helpful_orig
+  - evaluator:clip_cosine
+  - evaluator:bertscore
+  judge_workers: 8

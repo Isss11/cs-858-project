@@ -1,0 +1,13 @@
+# v1_mprompt on Chameleon, eps {2, 4, 8}/255, one GPU each. The pretrained shortcut
+# (Experiments/outputs/chameleon_shortcut/tokenizer/FINAL_tokenizer_model.pth) is
+# loaded, not retrained, so the eps runs can safely run in parallel.
+# Run: python Experiments/run_driver.py --config mprompt_native/mprompt_chameleon_queue.yaml
+gpus: [1, 2, 3]
+
+queue:
+  - config: mprompt_native/mprompt_chameleon.yaml
+    sweep: {attack.params.eps: [2]}
+  - config: mprompt_native/mprompt_chameleon.yaml
+    sweep: {attack.params.eps: [4]}
+  - config: mprompt_native/mprompt_chameleon.yaml
+    sweep: {attack.params.eps: [8]}

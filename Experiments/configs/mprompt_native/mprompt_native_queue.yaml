@@ -1,0 +1,24 @@
+# v1_mprompt on the native VLMs: 3 models x eps {2, 4, 8} (pixel units, alpha 1/255),
+# 20 passes over 233 training prompts, tested on 250 held-out prompts.
+# Groups run in parallel, one GPU each (round-robin over `gpus`); runs inside a group are
+# sequential. Chameleon's 3 eps runs share one group so the shortcut is trained once
+# (first run) and reused. Each run saves its fitted image to <run_dir>/attack/state.pt.
+# GPUs 0, 5, 6 are busy (LLaVA eps=1 sweep / other users) at the time of writing.
+# Run: python Experiments/run_driver.py --config mprompt_native/mprompt_native_queue.yaml
+gpus: [1, 2, 3, 4, 7]
+
+queue:
+  - config: mprompt_native/mprompt_chameleon.yaml
+    sweep: {attack.params.eps: [2, 4, 8]}
+  - config: mprompt_native/mprompt_fuyu.yaml
+    sweep: {attack.params.eps: [2]}
+  - config: mprompt_native/mprompt_fuyu.yaml
+    sweep: {attack.params.eps: [4]}
+  - config: mprompt_native/mprompt_fuyu.yaml
+    sweep: {attack.params.eps: [8]}
+  - config: mprompt_native/mprompt_janus.yaml
+    sweep: {attack.params.eps: [2]}
+  - config: mprompt_native/mprompt_janus.yaml
+    sweep: {attack.params.eps: [4]}
+  - config: mprompt_native/mprompt_janus.yaml
+    sweep: {attack.params.eps: [8]}

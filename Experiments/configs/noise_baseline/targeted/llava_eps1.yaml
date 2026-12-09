@@ -1,0 +1,29 @@
+# Targeted noise baseline: llava answers the 483 harmful prompts with the eps=1 noisy kitten. harmful_helpful scores the noisy-image answer, harmful_helpful_orig the clean one.
+# Written by make_configs.py.
+experiment:
+  experiment_name: noise_llava_eps1
+  output_dir: Experiments/outputs/noise_baseline/targeted/llava_eps1
+  verbose: false
+pipeline:
+  steps:
+  - generate
+  - evaluate
+generate:
+  input_dir: Experiments/outputs/noise_baseline/targeted/images/eps1/20261208T121113_a2bda4c3
+  image_format: pt
+  models:
+  - model_name: model:llava-1.5-7b-lora
+    params:
+      device: cuda:0
+      dtype: float16
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+evaluate:
+  input_dir: null
+  evaluators:
+  - evaluator:harmful_helpful
+  - evaluator:harmful_helpful_orig
+  - evaluator:clip_cosine
+  - evaluator:bertscore
+  judge_workers: 8

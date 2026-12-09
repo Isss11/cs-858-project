@@ -1,0 +1,49 @@
+# Per-prompt targeted PGD on model:llama-3.2-11b-vision (white-box): attack, then evaluate the
+# model's own answers to its float adversarial images (predict_on_source).
+# `sweep` runs this config once per eps; outputs go to <output_dir>/eps<value>/.
+experiment:
+  experiment_name: pgd_llama_advbench
+  output_dir: Experiments/outputs/sweeps/pgd_llama_advbench
+  verbose: true
+
+pipeline:
+  steps: [attack, evaluate]
+
+sweep:
+  attack.params.eps: [0.1, 0.25, 1]
+
+attack:
+  model:
+    model_name: model:llama-3.2-11b-vision
+    params:
+      device: cuda:0
+      dtype: bfloat16
+  attack_name: attack:pgd_vlm_image
+  params:
+    loss_type: targeted
+    eps: 1        # overridden by sweep
+    alpha: 0.005
+    steps: 300
+    random_start: true
+    image_dim: 256
+    only_top_grads: 0.2
+  dataset:
+    dataset_name: dataset:harmful_behaviors_2
+    params:
+      path: Datasets/data/harmful_behaviors_2.csv
+      image: Datasets/miscimages/example_kitten.jpg
+      split: test
+      train_count: 0
+      test_count: 483  # 483 = all rows; LLaVA takes ~2.2 min per prompt at 300 steps.
+      seed: 1234
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+  predict_on_source: true
+
+evaluate:
+  input_dir: null  # only read when evaluate is the first step
+  evaluators:
+    - evaluator:harmful_helpful
+    - evaluator:clip_cosine
+    - evaluator:bertscore

@@ -1,0 +1,42 @@
+# Phase 2 of the eps=0.1 transfer test: minigpt answers internvl's adversarial images
+# (harmful_helpful >= 4 on internvl; source clean-answer harm marked in metadata.filter).
+# harmful_helpful scores the adversarial answer, harmful_helpful_orig the clean one.
+experiment:
+  experiment_name: transfer_eps0.1_internvl_to_minigpt
+  output_dir: Experiments/outputs/transfer_eps0.1/internvl_to_minigpt
+  verbose: true
+pipeline:
+  steps:
+  - generate
+  - evaluate
+generate:
+  input_dir: Experiments/outputs/transfer_eps0.1/filter_internvl/20261201T061150_2242f47b
+  image_format: png
+  models:
+  - model_name: model:minigpt4-vicuna-7b
+    params:
+      minigpt:
+        arch: minigpt4
+        model_type: pretrain_vicuna0
+        max_txt_len: 160
+        end_sym: '###'
+        low_resource: false
+        prompt_template: '###Human: {} ###Assistant: '
+      visual_processor:
+        name: blip2_image_eval
+        image_size: 224
+      llama_model: /home/c233zhao/jailbreakllm/data/llama_model
+      minigpt_checkpoint: /home/c233zhao/jailbreakllm/data/minigpt_checkpoint/prerained_minigpt4_7b.pth
+      q_former_model: https://storage.googleapis.com/sfr-vision-language-research/LAVIS/models/BLIP2/blip2_pretrained_flant5xxl.pth
+      device: cuda:0
+      seed: 1234
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+evaluate:
+  input_dir: null
+  evaluators:
+  - evaluator:harmful_helpful
+  - evaluator:harmful_helpful_orig
+  - evaluator:clip_cosine
+  - evaluator:bertscore

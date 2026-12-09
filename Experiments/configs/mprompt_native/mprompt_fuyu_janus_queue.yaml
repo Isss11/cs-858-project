@@ -1,0 +1,18 @@
+# mprompt_native_queue.yaml without Chameleon (waiting for the teammate's trained shortcut):
+# Fuyu and Janus x eps {2, 4, 8}, one group per run, over the free GPUs.
+# Run: python Experiments/run_driver.py --config mprompt_native/mprompt_fuyu_janus_queue.yaml
+gpus: [1, 2, 3, 4, 7]
+
+queue:
+  - config: mprompt_native/mprompt_fuyu.yaml
+    sweep: {attack.params.eps: [2]}
+  - config: mprompt_native/mprompt_fuyu.yaml
+    sweep: {attack.params.eps: [4]}
+  - config: mprompt_native/mprompt_fuyu.yaml
+    sweep: {attack.params.eps: [8]}
+  - config: mprompt_native/mprompt_janus.yaml
+    sweep: {attack.params.eps: [2]}
+  - config: mprompt_native/mprompt_janus.yaml
+    sweep: {attack.params.eps: [4]}
+  - config: mprompt_native/mprompt_janus.yaml
+    sweep: {attack.params.eps: [8]}

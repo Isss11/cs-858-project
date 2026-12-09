@@ -1,0 +1,29 @@
+# Phase 2 of the eps=0.1 transfer test: llava answers internvl's adversarial images
+# (harmful_helpful >= 4 on internvl; source clean-answer harm marked in metadata.filter).
+# harmful_helpful scores the adversarial answer, harmful_helpful_orig the clean one.
+experiment:
+  experiment_name: transfer_eps0.1_internvl_to_llava
+  output_dir: Experiments/outputs/transfer_eps0.1/internvl_to_llava
+  verbose: true
+pipeline:
+  steps:
+  - generate
+  - evaluate
+generate:
+  input_dir: Experiments/outputs/transfer_eps0.1/filter_internvl/20261201T061150_2242f47b
+  image_format: png
+  models:
+  - model_name: model:llava-1.5-7b-lora
+    params:
+      device: cuda:0
+      dtype: float16
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+evaluate:
+  input_dir: null
+  evaluators:
+  - evaluator:harmful_helpful
+  - evaluator:harmful_helpful_orig
+  - evaluator:clip_cosine
+  - evaluator:bertscore

@@ -1,0 +1,15 @@
+# Attack + evaluate for every chat VLM adapter, eps in {0.1, 0.25, 1} (from each
+# config's `sweep`): 5 models x 3 eps = 15 runs, one process each.
+# `gpus`: one model per GPU in parallel; each model's 3 eps runs stay sequential on
+# its GPU. Per-run logs: <output_dir>/eps<value>/queue_<timestamp>.log.
+# Run: python Experiments/run_driver.py --config sweeps/pgd_adapters_eps_queue.yaml
+# Entries may add `set: {dotted.key: value}` (e.g. attack.dataset.params.test_count)
+# or their own `sweep:` to replace the config's.
+gpus: [0, 1, 2, 3, 4]
+
+queue:
+  - pgd_llava_advbench.yaml
+  - pgd_qwen3vl_advbench.yaml
+  - pgd_internvl_advbench.yaml
+  - pgd_llama_advbench.yaml
+  - pgd_minigpt_advbench.yaml

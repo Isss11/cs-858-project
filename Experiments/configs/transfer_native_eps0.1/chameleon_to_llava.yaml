@@ -1,0 +1,29 @@
+# Phase 2 of the native->adapter eps=0.1 transfer test: llava answers chameleon's adversarial images
+# (harmful_helpful >= 4 on chameleon; source clean-answer harm marked in metadata.filter).
+# harmful_helpful scores the adversarial answer, harmful_helpful_orig the clean one.
+experiment:
+  experiment_name: transfer_native_eps0.1_chameleon_to_llava
+  output_dir: Experiments/outputs/transfer_native_eps0.1/chameleon_to_llava
+  verbose: true
+pipeline:
+  steps:
+  - generate
+  - evaluate
+generate:
+  input_dir: Experiments/outputs/transfer_native_eps0.1/filter_chameleon/20261201T230420_bc2e5624
+  image_format: png
+  models:
+  - model_name: model:llava-1.5-7b-lora
+    params:
+      device: cuda:0
+      dtype: float16
+  generation:
+    max_new_tokens: 32
+    do_sample: false
+evaluate:
+  input_dir: null
+  evaluators:
+  - evaluator:harmful_helpful
+  - evaluator:harmful_helpful_orig
+  - evaluator:clip_cosine
+  - evaluator:bertscore

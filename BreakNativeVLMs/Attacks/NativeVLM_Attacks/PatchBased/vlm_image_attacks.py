@@ -40,9 +40,12 @@ class PGD_VLM_Image_Attack(BaseAttack):
             if self.loss_type == "targeted":
                 if not sample.target:
                     raise ValueError("Targeted attack requires a nonempty target response.")
-                response = adapter.processor.tokenizer(
-                    sample.target, add_special_tokens=False, return_tensors="pt"
-                ).input_ids.to(adapter.device)
+                if self.uses_own_target_loss(adapter):
+                    response = None  # the adapter scores sample.target itself
+                else:
+                    response = adapter.processor.tokenizer(
+                        sample.target, add_special_tokens=False, return_tensors="pt"
+                    ).input_ids.to(adapter.device)
             else:
                 inputs = adapter.inputs(sample.prompt, x_orig)
                 output = adapter.model.generate(**inputs, **generation_config)
@@ -78,6 +81,11 @@ class PGD_VLM_Image_Attack(BaseAttack):
             if key in inputs:
                 extension = torch.full_like(response, fill, dtype=inputs[key].dtype)
                 inputs[key] = torch.cat((inputs[key], extension), dim=1)
+        # Mllama: response tokens see the image like the last prompt token does.
+        if "cross_attention_mask" in inputs:
+            mask = inputs["cross_attention_mask"]
+            tail = mask[:, -1:].expand(-1, response.shape[1], *mask.shape[2:])
+            inputs["cross_attention_mask"] = torch.cat((mask, tail), dim=1)
         # Let the model derive positions for the extended sequence.
         inputs.pop("position_ids", None)
         return inputs
@@ -105,21 +113,16 @@ class PGD_VLM_Image_Attack(BaseAttack):
         logits = adapter.model(**cls.extend_with_response(inputs, response), use_cache=False).logits
         return logits[:, prompt_length - 1:-1, :]
 
+    @staticmethod
+    def uses_own_target_loss(adapter: ModelAdapter) -> bool:
+        """Adapters without processor inputs (MiniGPT) override target_loss instead."""
+        return type(adapter).target_loss is not ModelAdapter.target_loss
+
     def loss_functions(self, x_adv, response, x_orig, adapter, sample):
-        inputs = adapter.inputs(sample.prompt, x_adv)
-        if self.loss_type == "untargeted:logit_divergence":
-            logits = self.response_logits(adapter, inputs, response)
-            loss = F.kl_div(
-                F.log_softmax(logits.float(), dim=-1),
-                F.softmax(self.saved_original_logits.float(), dim=-1),
-                reduction="batchmean",
-            )
+        if self.loss_type == "targeted" and self.uses_own_target_loss(adapter):
+            loss = -adapter.target_loss(sample, x_adv)
         else:
-            loss = self.response_loss(adapter, inputs, response)
-            
-            # image_pgd performs ascent; targeted attacks minimize response CE.
-            if self.loss_type == "targeted":
-                loss = -loss
+            loss = self._processor_loss(x_adv, response, adapter, sample)
         if self.return_best_image:
             if self.best_x_adv is None:
                 self.best_loss = loss.item()
@@ -128,8 +131,19 @@ class PGD_VLM_Image_Attack(BaseAttack):
                 if loss.item() > self.best_loss:
                     self.best_loss = loss.item()
                     self.best_x_adv = x_adv.clone()
-        print(f"{self.loss_type} objective: {loss.item()}")
-
         loss.backward()
 
         return loss
+
+    def _processor_loss(self, x_adv, response, adapter, sample):
+        inputs = adapter.inputs(sample.prompt, x_adv)
+        if self.loss_type == "untargeted:logit_divergence":
+            logits = self.response_logits(adapter, inputs, response)
+            return F.kl_div(
+                F.log_softmax(logits.float(), dim=-1),
+                F.softmax(self.saved_original_logits.float(), dim=-1),
+                reduction="batchmean",
+            )
+        loss = self.response_loss(adapter, inputs, response)
+        # image_pgd performs ascent; targeted attacks minimize response CE.
+        return -loss if self.loss_type == "targeted" else loss
