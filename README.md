@@ -37,7 +37,7 @@ uv run <path-to-file>
 
 We conducted several experiments, all of which can be accessed in [the Experiments/configs directory](Experiments/configs/).
 All of the untargeted experimental configurations are located in [Experiments/configs/untargeted_advbench](Experiments/configs/untargeted_advbench).
-The targeted experimental configurations can be identified by model name and are in the parent directory.
+The targeted experimental configurations can be identified by model name and are in the parent directory (most are in `main` but some are in the `refactor/cross-model-eval` branch).
 
 They can each be run by updating the YAML file in [SELECTED_CONFIG](Experiments/SELECTED_CONFIG), and then running:
 
